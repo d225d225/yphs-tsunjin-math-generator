@@ -6,14 +6,14 @@
  *   GEMINI_API_KEY    Google AI Studio 申请的金钥（必填）
  *   OUTPUT_FOLDER_ID  产出档案存放的云端资料夹 ID（必填）
  *   ACCESS_PASSWORD   选填，通关密码；没有设定时，网站不需要输入密码
- *   GEMINI_MODEL      选填，可用逗号列出多个模型，依序尝试；预设 gemini-2.5-flash,gemini-flash-latest,gemini-2.5-flash-lite
+ *   GEMINI_MODEL      选填，可用逗号列出多个模型，依序尝试；预设 gemini-3.5-flash 等，都停用时会自动查询可用模型
  *
  * 第一次贴上程式后，请在编辑器上方选择 testSetup 按「执行」，完成授权并检查设定。
  */
 
 const APP_NAME = '循中AI强化数学教材产生器';
 const PERIOD_MIN = 35;
-const DEFAULT_MODELS = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash-lite'];
+const DEFAULT_MODELS = ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest', 'gemini-flash-lite-latest'];
 const PHASES = ['准备活动', '发展活动', '综合活动'];
 
 // ───────────────────────── 进入点 ─────────────────────────
@@ -703,47 +703,87 @@ function langRule_() {
 function gemini_(parts) {
   const key = prop_('GEMINI_API_KEY', true);
   const custom = (PropertiesService.getScriptProperties().getProperty('GEMINI_MODEL') || '').split(',').map(s => s.trim()).filter(Boolean);
-  const models = custom.length ? custom : DEFAULT_MODELS;
+  const cached = cacheGet_('gemini_model');
+  let models = (cached ? [cached] : []).concat(custom.length ? custom : DEFAULT_MODELS);
+  models = models.filter((m, i) => models.indexOf(m) === i);
   const body = JSON.stringify({
     systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
     contents: [{ role: 'user', parts: parts }],
     generationConfig: { responseMimeType: 'application/json', temperature: 0.6, maxOutputTokens: 32768 },
   });
-  let lastErr = '';
-  let quota = false;
-  for (let i = 0; i < models.length; i++) {
-    const model = models[i];
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
-        method: 'post', contentType: 'application/json', payload: body,
-        headers: { 'x-goog-api-key': key }, muteHttpExceptions: true,
-      });
-      const code = res.getResponseCode();
-      const text = res.getContentText();
-      if (code === 200) {
-        const j = JSON.parse(text);
-        const cand = j.candidates && j.candidates[0];
-        const out = cand && cand.content && cand.content.parts
-          ? cand.content.parts.filter(x => !x.thought).map(x => x.text || '').join('') : '';
-        if (!out) { lastErr = 'AI 没有回传内容（' + (cand && cand.finishReason || '未知原因') + '）'; break; }
-        try { return { data: parseJson_(out), model: model }; } catch (e) {
-          lastErr = 'AI 回传的格式不完整（' + (cand.finishReason || '') + '），请再试一次';
-          if (attempt === 0) continue;
-          break;
-        }
-      }
-      if (code === 400 && /API key/i.test(text)) throw new Error('Gemini 金钥无效，请检查指令码属性 GEMINI_API_KEY');
-      if (code === 403) throw new Error('Gemini 拒绝存取（403），可能是金钥被停用或帐号不允许使用 AI Studio');
-      lastErr = 'Gemini 错误 ' + code + '：' + text.slice(0, 300);
-      if (code === 429) quota = true;
-      if (code === 404 || code === 429) break;          // 换下一个模型（不同模型额度分开计算）
-      if (code >= 500 && attempt === 0) { Utilities.sleep(3000); continue; }
-      break;
+  const st = { lastErr: '', quota: false, all404: true };
+  const tried = {};
+  const run = list => {
+    for (let i = 0; i < list.length; i++) {
+      if (tried[list[i]]) continue;
+      tried[list[i]] = true;
+      const r = callModel_(list[i], body, key, st);
+      if (r) { cachePut_('gemini_model', list[i]); return r; }
     }
-  }
-  if (quota) throw new Error('Gemini 免费额度暂时用完（每分钟或每日上限），请稍后再试。');
-  throw new Error(lastErr || 'Gemini 呼叫失败');
+    return null;
+  };
+  let r = run(models);
+  // 预设模型都已停用（404）时，向 Google 查询目前可用的模型再试
+  if (!r && st.all404) r = run(listFlashModels_(key));
+  if (r) return r;
+  if (st.quota) throw new Error('Gemini 免费额度暂时用完（每分钟或每日上限），请稍后再试。');
+  throw new Error(st.lastErr || 'Gemini 呼叫失败');
 }
+
+/** 呼叫单一模型；成功回传 { data, model }，失败回传 null 并把原因记在 st。 */
+function callModel_(model, body, key, st) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
+      method: 'post', contentType: 'application/json', payload: body,
+      headers: { 'x-goog-api-key': key }, muteHttpExceptions: true,
+    });
+    const code = res.getResponseCode();
+    const text = res.getContentText();
+    if (code !== 404) st.all404 = false;
+    if (code === 200) {
+      const j = JSON.parse(text);
+      const cand = j.candidates && j.candidates[0];
+      const out = cand && cand.content && cand.content.parts
+        ? cand.content.parts.filter(x => !x.thought).map(x => x.text || '').join('') : '';
+      if (!out) { st.lastErr = 'AI 没有回传内容（' + (cand && cand.finishReason || '未知原因') + '）'; return null; }
+      try { return { data: parseJson_(out), model: model }; } catch (e) {
+        st.lastErr = 'AI 回传的格式不完整（' + (cand.finishReason || '') + '），请再试一次';
+        if (attempt === 0) continue;
+        return null;
+      }
+    }
+    if (code === 400 && /API key/i.test(text)) throw new Error('Gemini 金钥无效，请检查指令码属性 GEMINI_API_KEY');
+    if (code === 403) throw new Error('Gemini 拒绝存取（403），可能是金钥被停用或帐号不允许使用 AI Studio');
+    st.lastErr = 'Gemini 错误 ' + code + '（' + model + '）：' + text.slice(0, 300);
+    if (code === 429) st.quota = true;                       // 换下一个模型（不同模型额度分开计算）
+    if (code >= 500 && attempt === 0) { Utilities.sleep(3000); continue; }
+    return null;
+  }
+  return null;
+}
+
+/** 列出金钥可用、支援 generateContent 的 Flash 模型，新版本优先、正式版优先于预览版。 */
+function listFlashModels_(key) {
+  try {
+    const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {
+      headers: { 'x-goog-api-key': key }, muteHttpExceptions: true,
+    });
+    if (res.getResponseCode() !== 200) return [];
+    return rankModels_((JSON.parse(res.getContentText()).models || [])
+      .filter(m => (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0)
+      .map(m => String(m.name).replace(/^models\//, '')));
+  } catch (e) { return []; }
+}
+
+function rankModels_(names) {
+  const ver = n => parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/) || [0, 0])[1]);
+  return names
+    .filter(n => /flash/.test(n) && !/image|tts|audio|live|embed|vision|thinking-exp/.test(n))
+    .sort((a, b) => (ver(b) - ver(a)) || (/preview|exp/.test(a) - /preview|exp/.test(b)) || (/lite/.test(a) - /lite/.test(b)));
+}
+
+function cacheGet_(k) { try { return CacheService.getScriptCache().get(k); } catch (e) { return null; } }
+function cachePut_(k, v) { try { CacheService.getScriptCache().put(k, v, 21600); } catch (e) { /* 忽略 */ } }
 
 function parseJson_(s) {
   s = String(s).trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');

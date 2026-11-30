@@ -3,7 +3,7 @@ const fs = require('fs'), vm = require('vm'), path = require('path'), assert = r
 const ctx = { console };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../apps_script/Code.gs'), 'utf8') +
-  '\nthis.__t={mathText_,checkBlueprint_,autoFixMinutes_,parseJson_,groupQuestions_,clampInt_,normType_,normLevel_,T,lessonPlanHtml_,sourceLine_};', ctx);
+  '\nthis.__t={mathText_,checkBlueprint_,autoFixMinutes_,parseJson_,groupQuestions_,clampInt_,normType_,normLevel_,T,lessonPlanHtml_,sourceLine_,rankModels_};', ctx);
 const t = ctx.__t;
 let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; };
 
@@ -66,6 +66,10 @@ ok(html.includes('☑教科书<u>&nbsp;董总统一课本&nbsp;</u>版</span>'),
 ok(!/<script/i.test(html) && html.includes('&lt;b&gt;'), 'escaped');
 fs.writeFileSync(path.join(__dirname, 'out_lesson_plan.html'), html);
 
+// 模型排序：新版本、正式版、非 lite 优先；排除图像／语音模型
+const ranked = t.rankModels_(['gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.5-flash-preview-09', 'gemini-3.5-flash-image', 'gemini-2.5-pro', 'gemini-2.5-flash-tts']);
+ok(ranked.join() === 'gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.5-flash-preview-09,gemini-2.5-flash', 'rank: ' + ranked.join());
+
 // 通关密码：没设定时不检查，有设定时要相符
 const props = {};
 const ctx2 = { console, PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null }) },
@@ -78,5 +82,24 @@ ok(post({ action: 'ping' }).result.needPassword === false, 'needPassword false')
 props.ACCESS_PASSWORD = 'abc';
 ok(post({ action: 'ping', password: 'x' }).ok === false, 'wrong password rejected');
 ok(post({ action: 'ping', password: 'abc' }).ok === true, 'right password ok');
+
+// 预设模型全部 404 → 自动查询可用模型
+const calls = [];
+const ctx3 = { console, Utilities: { sleep() {} },
+  PropertiesService: { getScriptProperties: () => ({ getProperty: k => ({ GEMINI_API_KEY: 'k' })[k] || null }) },
+  UrlFetchApp: { fetch(url) {
+    calls.push(url.replace('https://generativelanguage.googleapis.com/v1beta/models', ''));
+    const R = (code, obj) => ({ getResponseCode: () => code, getContentText: () => JSON.stringify(obj) });
+    if (/\?pageSize/.test(url)) return R(200, { models: [
+      { name: 'models/gemini-9.0-flash', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-9.0-flash-image', supportedGenerationMethods: ['generateContent'] }] });
+    if (/gemini-9\.0-flash:/.test(url)) return R(200, { candidates: [{ content: { parts: [{ text: '{"ok":true}' }] } }] });
+    return R(404, { error: { message: 'no longer available' } });
+  } } };
+vm.createContext(ctx3);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../apps_script/Code.gs'), 'utf8'), ctx3);
+const gr = vm.runInContext('gemini_', ctx3)([{ text: 'hi' }]);
+ok(gr.model === 'gemini-9.0-flash' && gr.data.ok === true, 'discovered model used: ' + calls.join(' '));
+ok(!calls.some(c => /image/.test(c)), 'image model skipped');
 
 console.log('全部通过：' + pass + ' 项');
