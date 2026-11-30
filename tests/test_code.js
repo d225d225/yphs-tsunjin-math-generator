@@ -3,7 +3,7 @@ const fs = require('fs'), vm = require('vm'), path = require('path'), assert = r
 const ctx = { console };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../apps_script/Code.gs'), 'utf8') +
-  '\nthis.__t={mathText_,checkBlueprint_,autoFixMinutes_,parseJson_,groupQuestions_,clampInt_,normType_,normLevel_,T,lessonPlanHtml_,sourceLine_,rankModels_};', ctx);
+  '\nthis.__t={mathText_,checkBlueprint_,autoFixMinutes_,parseJson_,groupQuestions_,clampInt_,normType_,normLevel_,T,lessonPlanHtml_,sourceLine_,rankModels_,stripNo_,stripLabel_,scaleMarks_,publicUrl_};', ctx);
 const t = ctx.__t;
 let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; };
 
@@ -19,7 +19,7 @@ cases.forEach(([a, b]) => { assert.strictEqual(t.mathText_(a), b, a); pass++; })
 
 // 时间验证与自动修正
 const act = (phase, minutes) => ({ phase, minutes, title: 't' });
-const good = { periods: [{ activities: [act('准备活动', 5), act('发展活动', 22), act('综合活动', 8)] }] };
+const good = { periods: [{ activities: [act('准备活动', 5), act('发展活动', 12), act('发展活动', 10), act('综合活动', 8)] }] };
 ok(t.checkBlueprint_(good, 1).length === 0, 'good blueprint');
 const bad = { periods: [
   { activities: [act('准备活动', 5), act('发展活动', 25), act('综合活动', 10)] },
@@ -50,14 +50,14 @@ ok(g.map(x => x.type).join() === '选择,填充,计算,证明' && g[0].items.len
 ok(t.clampInt_('99', 1, 12) === 12 && t.clampInt_('', 1, 12) === 1, 'clamp');
 
 // 繁体 AI 输出：阶段名称要能辨识
-const hant = { periods: [{ activities: [act('引起動機', 5), act('發展活動', 22), act('綜合活動', 8)] }] };
+const hant = { periods: [{ activities: [act('引起動機', 5), act('發展活動', 12), act('發展活動', 10), act('綜合活動', 8)] }] };
 ok(t.checkBlueprint_(hant, 1).length === 0, 'traditional phases accepted');
-ok(hant.periods[0].activities.map(a => a.phase).join() === '准备活动,发展活动,综合活动', 'phases normalized');
+ok(hant.periods[0].activities.map(a => a.phase).join() === '准备活动,发展活动,发展活动,综合活动', 'phases normalized');
 ok(t.normType_('選擇題') === '选择' && t.normType_('證明') === '证明' && t.normType_('計算題') === '计算', 'types');
 ok(t.normLevel_('基礎') === '基础' && t.normLevel_('挑戰') === '挑战', 'levels');
 
 // 教学活动设计表（依范本）
-ok(t.checkBlueprint_({ periods: [{ activities: [act('引起动机', 5), act('发展活动', 22), act('综合活动', 8)] }] }, 1).length === 0, '引起动机 视为准备活动');
+ok(t.checkBlueprint_({ periods: [{ activities: [act('引起动机', 5), act('发展活动', 12), act('发展活动', 10), act('综合活动', 8)] }] }, 1).length === 0, '引起动机 视为准备活动');
 const sample = JSON.parse(fs.readFileSync(path.join(__dirname, 'sample_blueprint.json'), 'utf8'));
 const html = t.lessonPlanHtml_(sample);
 ['教学领域', '数学科', '教学单元', '授课班级', '教学教师', '实施节数', '每节 35 分钟', '教材来源', '教学目标',
@@ -69,6 +69,19 @@ fs.writeFileSync(path.join(__dirname, 'out_lesson_plan.html'), html);
 // 模型排序：新版本、正式版、非 lite 优先；排除图像／语音模型
 const ranked = t.rankModels_(['gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.5-flash-preview-09', 'gemini-3.5-flash-image', 'gemini-2.5-pro', 'gemini-2.5-flash-tts']);
 ok(ranked.join() === 'gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.5-flash-preview-09,gemini-2.5-flash', 'rank: ' + ranked.join());
+
+// 实测发现的问题
+ok(t.stripNo_('1. 写出顶点') === '写出顶点' && t.stripNo_('(2) 求值') === '求值' && t.stripNo_('3、证明') === '证明' && t.stripNo_('2x+1=0 的解') === '2x+1=0 的解', 'stripNo');
+ok(t.stripLabel_('例题 1：将 y 化成', '例题') === '将 y 化成' && t.stripLabel_('解：y = 3', '解') === 'y = 3' && t.stripLabel_('解方程', '解') === '解方程', 'stripLabel');
+const qs = [5, 5, 5, 5, 8, 9, 8, 15, 15, 20].map(m => ({ marks: m }));
+t.scaleMarks_(qs, 100);
+ok(qs.reduce((s, q) => s + q.marks, 0) === 100 && qs.every(q => q.marks >= 1), 'marks 100: ' + qs.map(q => q.marks));
+ok(t.publicUrl_('https://script.google.com/a/yphs.tw/macros/s/ABC/exec') === 'https://script.google.com/macros/s/ABC/exec', 'url a/domain');
+ok(t.publicUrl_('https://script.google.com/a/macros/yphs.tw/s/ABC/exec') === 'https://script.google.com/macros/s/ABC/exec', 'url a/macros/domain');
+ok(t.publicUrl_('https://script.google.com/macros/s/ABC/exec') === 'https://script.google.com/macros/s/ABC/exec', 'url plain');
+const one = { periods: [{ activities: [act('准备活动', 5), act('发展活动', 25), act('综合活动', 5)] }] };
+ok(t.checkBlueprint_(one, 1).some(p => p.includes('只有 1 个活动')), 'single dev activity flagged');
+ok(!html.includes('<b>') && html.includes('font-weight:bold'), 'bold via style');
 
 // 通关密码：没设定时不检查，有设定时要相符
 const props = {};

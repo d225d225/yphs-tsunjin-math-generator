@@ -302,7 +302,8 @@
         c.status('run', '储存到云端…');
         const saved = await api('saveWebpage', { folderId: run.folderId, html, name: (bp.unitTitle || '教学网页') + '｜教学网页' });
         c.status('ok', '完成');
-        c.body(`<div class="links">${linkBtn(saved.pageUrl, '开启学生网页', true)}<button class="btn small" type="button" data-dl>下载 HTML 档</button></div>
+        const pageUrl = !MOCK && saved.id ? API + '?page=' + saved.id : saved.pageUrl;
+        c.body(`<div class="links">${linkBtn(pageUrl, '开启学生网页', true)}<button class="btn small" type="button" data-dl>下载 HTML 档</button></div>
           <p class="hint">「开启学生网页」的连结可以直接发给学生；下载的 HTML 档也可以放到 GitHub Pages 或学校网站。</p>
           <iframe class="preview" title="教学网页预览" sandbox="allow-scripts"></iframe>`);
         c.el.querySelector('iframe').srcdoc = html;

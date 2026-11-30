@@ -216,6 +216,9 @@ function checkBlueprint_(bp, n) {
     const acts = Array.isArray(pd.activities) ? pd.activities : [];
     const sum = acts.reduce((s, a) => s + (Number(a.minutes) || 0), 0);
     if (sum !== PERIOD_MIN) out.push('第 ' + (i + 1) + ' 节时间加总为 ' + sum + ' 分钟，应为 ' + PERIOD_MIN + ' 分钟');
+    if (acts.filter(a => a.phase === '发展活动').length === 1) {
+      out.push('第 ' + (i + 1) + ' 节「发展活动」只有 1 个活动，请拆成 2–3 个独立活动（即活动一、活动二、活动三），每个活动各自写 minutes、teacher、students');
+    }
     PHASES.forEach(ph => {
       if (!acts.some(a => a.phase === ph)) out.push('第 ' + (i + 1) + ' 节缺少「' + ph + '」');
     });
@@ -317,10 +320,12 @@ function lessonPlanHtml_(bp) {
   rows.push('<tr>' + td(appendixHtml_(bp, e), 7) + '</tr>');
 
   const cols = [12, 27, 12, 10, 10, 14, 15].map(w => '<col style="width:' + w + '%">').join('');
-  return '<html><head><meta charset="utf-8"></head><body style="color:#000;font-size:11pt;">' +
+  const html = '<html><head><meta charset="utf-8"></head><body style="color:#000;font-size:11pt;">' +
     '<p style="text-align:center;font-size:18pt;font-weight:bold;color:#000;">教学活动设计</p>' +
     '<table style="border-collapse:collapse;width:100%;border:1px solid #000;"><colgroup>' + cols + '</colgroup>' +
     rows.join('') + '</table></body></html>';
+  // Google 文件汇入 HTML 时 <b> 不稳定，改用 style 指定粗体
+  return html.replace(/<b>/g, '<span style="font-weight:bold;">').replace(/<\/b>/g, '</span>');
 }
 
 /** 教材来源：依范本显示四个勾选项，老师选的那一项打勾并填入版本。 */
@@ -358,13 +363,13 @@ function appendixHtml_(bp, e) {
   const ws = bp.worksheet || {};
   if (ws.title) p('<b>' + e(ws.title) + '</b>');
   p('班级：________　姓名：____________　座号：____');
-  (ws.items || []).forEach((q, i) => p((i + 1) + '. ' + e(q) + '<br><br>'));
+  (ws.items || []).forEach((q, i) => p((i + 1) + '. ' + e(stripNo_(q)) + '<br><br>'));
   if (!(ws.items || []).length) bp.periods.forEach(pd => (pd.examples || []).forEach(x => p('• ' + e(x.question) + '<br><br>')));
 
   sec('附录二　例题与解答');
   bp.periods.forEach(pd => (pd.examples || []).forEach((x, i) => {
-    p('<b>第' + (CN_NUM[pd.no - 1] || pd.no) + '节 例题' + (i + 1) + '：</b>' + e(x.question));
-    p('解：' + e(x.solution));
+    p('<b>第' + (CN_NUM[pd.no - 1] || pd.no) + '节 例题' + (i + 1) + '：</b>' + e(stripLabel_(x.question, '例题')));
+    p('解：' + e(stripLabel_(x.solution, '解')));
   }));
 
   sec('附录三　课程标准对应');
@@ -450,10 +455,20 @@ function lessonPlanPlain_(bp, name) {
   heading_(body, '参考资料', DocumentApp.ParagraphHeading.HEADING2);
   para_(body, (bp.references || []).map(T).join('\n'));
   heading_(body, '附录（学习单或其他相关资料）', DocumentApp.ParagraphHeading.HEADING2);
-  ((bp.worksheet || {}).items || []).forEach((q, i) => para_(body, (i + 1) + '. ' + T(q) + '\n'));
+  ((bp.worksheet || {}).items || []).forEach((q, i) => para_(body, (i + 1) + '. ' + T(stripNo_(q)) + '\n'));
   dropLeadingBlank_(body);
   doc.saveAndClose();
   return doc.getId();
+}
+
+/** 去掉 AI 自己加的题号，例如「1. 」「(1)」「1、」。 */
+function stripNo_(s) {
+  return String(s == null ? '' : s).replace(/^\s*(?:\(?\d+\)|\d+\s*[.．、:：])\s*/, '');
+}
+
+/** 去掉开头重复的标签，例如「例题 1：」「解：」。 */
+function stripLabel_(s, label) {
+  return String(s == null ? '' : s).replace(new RegExp('^\\s*' + label + '\\s*\\d*\\s*[:：]\\s*'), '');
 }
 
 function htmlEsc_(s) {
@@ -580,8 +595,26 @@ function quizContent_(p) {
     q.type = normType_(q.type);
     q.level = normLevel_(q.level);
     if (q.type !== '选择') q.options = [];
+    q.question = stripNo_(q.question);
   });
+  scaleMarks_(data.questions, 100);
   return data;
+}
+
+/** 把配分调整成合计刚好 total 分（AI 常常加不到 100）。 */
+function scaleMarks_(qs, total) {
+  const sum = qs.reduce((s, q) => s + (Number(q.marks) || 0), 0);
+  if (!qs.length) return;
+  if (!sum) { qs.forEach(q => { q.marks = Math.floor(total / qs.length); }); }
+  else qs.forEach(q => { q.marks = Math.max(1, Math.round((Number(q.marks) || 0) * total / sum)); });
+  let diff = total - qs.reduce((s, q) => s + q.marks, 0);
+  let guard = 500;
+  while (diff !== 0 && guard-- > 0) {
+    const step = diff > 0 ? 1 : -1;
+    const pick = qs.filter(q => step > 0 || q.marks > 1).reduce((a, b) => (b.marks > a.marks ? b : a));
+    pick.marks += step;
+    diff -= step;
+  }
 }
 
 function buildQuiz_(p) {
@@ -626,7 +659,7 @@ function buildQuiz_(p) {
       num++;
       para_(body, num + '. ' + T(q.question), true);
       para_(body, '答案：' + T(q.answer));
-      if (q.solution) para_(body, '解：' + T(q.solution));
+      if (q.solution) para_(body, '解：' + T(stripLabel_(q.solution, '解')));
       if (q.rubric) para_(body, '评分：' + T(q.rubric));
     });
   });
@@ -700,7 +733,7 @@ function saveWebpage_(p) {
   const file = folder.createFile(Utilities.newBlob(p.html, 'text/html', (p.name || '教学网页') + '.html'));
   return {
     id: file.getId(),
-    pageUrl: ScriptApp.getService().getUrl() + '?page=' + file.getId(),
+    pageUrl: publicUrl_(ScriptApp.getService().getUrl()) + '?page=' + file.getId(),
     fileUrl: file.getUrl(),
   };
 }
@@ -902,7 +935,7 @@ function heading_(body, text, level, center) {
 
 function para_(body, text, center) {
   const p = body.appendParagraph(text || '');
-  p.editAsText().setForegroundColor('#000000');
+  p.editAsText().setForegroundColor('#000000').setBold(false);
   if (center === true) p.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
   return p;
 }
@@ -959,6 +992,11 @@ function fileResult_(file, folder, kind) {
 
 function fileTitle_(bp, kind) {
   return String((bp && (bp.unitTitle || (bp.input && bp.input.topic))) || '教材').slice(0, 60) + '｜' + kind;
+}
+
+/** 学校帐号的网址会带 /a/网域/，外校的人打不开；改成一般网址（部署存取权为「任何人」即可开启）。 */
+function publicUrl_(u) {
+  return String(u).replace(/\/a\/(?:macros\/)?[^/]+\/(?:macros\/)?s\//, '/macros/s/');
 }
 
 function isInside_(file, rootId) {
