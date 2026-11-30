@@ -186,7 +186,34 @@
     body(html) { this.el.querySelector('.out-body').innerHTML = html; },
   });
   const linkBtn = (href, text, primary) => `<a class="btn small${primary ? ' primary' : ''}" href="${href}" target="_blank" rel="noopener">${text}</a>`;
-  const fileLinks = (f, office) => `<div class="links">${linkBtn(f.url, '开启', true)}${linkBtn(f.copyUrl, '建立副本（可修改）')}${linkBtn(f.officeUrl, '下载 ' + office)}${linkBtn(f.pdfUrl, '下载 PDF')}</div>`;
+  // 下载经由后端转档，不需要档案的分享权限（外校老师也能下载）
+  const exportBtn = (f, fmt, text, primary) => `<button type="button" class="btn small${primary ? ' primary' : ''}" data-export="${f.id}" data-format="${fmt}">${text}</button>`;
+  const fileLinks = (f, office) => {
+    const fmt = office === 'PowerPoint' ? 'pptx' : 'docx';
+    return `<div class="links">${exportBtn(f, fmt, '下载 ' + office, true)}${exportBtn(f, 'pdf', '下载 PDF')}` +
+      `${linkBtn(f.url, '在 Google ' + (fmt === 'pptx' ? '简报' : '文件') + '开启')}${linkBtn(f.copyUrl, '建立副本')}</div>`;
+  };
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-export]');
+    if (!b || b.disabled) return;
+    const label = b.textContent;
+    b.disabled = true;
+    b.textContent = '转档中…';
+    try {
+      const r = await api('exportFile', { id: b.dataset.export, format: b.dataset.format });
+      const bytes = Uint8Array.from(atob(r.data), ch => ch.charCodeAt(0));
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([bytes], { type: r.mimeType }));
+      a.download = r.name.replace(/[\\/:*?"<>|]/g, '_');
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      b.textContent = label;
+    } catch (err) {
+      b.textContent = label;
+      alert('下载失败：' + err.message);
+    } finally { b.disabled = false; }
+  });
 
   async function step(id, label, fn) {
     const c = card(id);
@@ -275,7 +302,7 @@
         c.status('run', '储存到云端…');
         const saved = await api('saveWebpage', { folderId: run.folderId, html, name: (bp.unitTitle || '教学网页') + '｜教学网页' });
         c.status('ok', '完成');
-        c.body(`<div class="links">${linkBtn(saved.pageUrl, '开启学生网页', true)}<button class="btn small" type="button" data-dl>下载 HTML 档</button>${linkBtn(saved.fileUrl, '云端档案')}</div>
+        c.body(`<div class="links">${linkBtn(saved.pageUrl, '开启学生网页', true)}<button class="btn small" type="button" data-dl>下载 HTML 档</button></div>
           <p class="hint">「开启学生网页」的连结可以直接发给学生；下载的 HTML 档也可以放到 GitHub Pages 或学校网站。</p>
           <iframe class="preview" title="教学网页预览" sandbox="allow-scripts"></iframe>`);
         c.el.querySelector('iframe').srcdoc = html;
@@ -313,7 +340,7 @@
     c.body(`<p><strong>${escapeHtml(bp.unitTitle || '')}</strong>　${bp.periods.length} 节，共 ${bp.periods.length * PERIOD} 分钟</p>
       ${notes.map(n => `<p class="hint">${escapeHtml(n)}</p>`).join('')}${html}`);
     $('#folderLine').innerHTML = `所有产出都放在同一个云端资料夹：<a href="${r.folderUrl}" target="_blank" rel="noopener">开启资料夹</a>` +
-      (r.shared === false ? '<br>⚠ 学校帐号不允许「知道连结的任何人可检视」，外校老师可能无法开启，请改用可以对外分享的帐号。' : '');
+      (r.shared === false ? '<br>外校老师请用「下载」按钮取得 Word、PowerPoint 或 PDF 档；「在 Google 文件开启」与「建立副本」只有永平高中帐号能使用。' : '');
   }
 
   // ───────── 随时出题 ─────────

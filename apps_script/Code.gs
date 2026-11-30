@@ -58,6 +58,7 @@ const ACTIONS = {
   buildQuiz: buildQuiz_,
   webContent: webContent_,
   saveWebpage: saveWebpage_,
+  exportFile: exportFile_,
 };
 
 /** 在编辑器手动执行：完成授权，并检查三个指令码属性与 Gemini 连线。 */
@@ -672,6 +673,26 @@ function webContent_(p) {
     '教学蓝图：' + JSON.stringify(Object.assign({}, bp, { input: undefined })),
   ].join('\n');
   return gemini_([{ text: prompt }]).data;
+}
+
+const EXPORT_TYPES = {
+  docx: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', '.docx'],
+  pptx: ['application/vnd.openxmlformats-officedocument.presentationml.presentation', '.pptx'],
+  pdf: ['application/pdf', '.pdf'],
+};
+
+/** 把产出的 Google 文件／简报转成 Word、PPT 或 PDF 回传给浏览器下载。
+ *  学校帐号不能对外分享时，外校老师靠这个取得档案。只允许下载产出资料夹里的档案。 */
+function exportFile_(p) {
+  const type = EXPORT_TYPES[p.format];
+  if (!type) throw new Error('不支援的下载格式：' + p.format);
+  const file = DriveApp.getFileById(p.id);
+  if (!isInside_(file, prop_('OUTPUT_FOLDER_ID', true))) throw new Error('只能下载产生器产出的档案');
+  const res = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + p.id + '/export?mimeType=' + encodeURIComponent(type[0]), {
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true,
+  });
+  if (res.getResponseCode() !== 200) throw new Error('档案转换失败（' + res.getResponseCode() + '），请稍后再试');
+  return { name: file.getName() + type[1], mimeType: type[0], data: Utilities.base64Encode(res.getContent()) };
 }
 
 function saveWebpage_(p) {

@@ -96,13 +96,13 @@
     };
   }
 
-  const fakeFile = name => ({ name, url: '#', copyUrl: '#', pdfUrl: '#', officeUrl: '#' });
+  const fakeFile = name => ({ id: 'demo-' + name, name, url: '#', copyUrl: '#', pdfUrl: '#', officeUrl: '#' });
 
   window.MOCK_API = async function (action, payload) {
     await wait(action === 'ping' ? 200 : 900);
     switch (action) {
       case 'ping': return { app: 'mock' };
-      case 'blueprint': return { blueprint: blueprint(payload), folderId: 'demo', folderUrl: '#', shared: true, model: '示范', retried: false, autoFixed: false, remainingProblems: [] };
+      case 'blueprint': return { blueprint: blueprint(payload), folderId: 'demo', folderUrl: '#', shared: false, model: '示范', retried: false, autoFixed: false, remainingProblems: [] };
       case 'buildLessonPlan': return fakeFile('教学活动设计');
       case 'slidesContent': return slides(payload);
       case 'buildSlides': return fakeFile('教学简报');
@@ -110,6 +110,7 @@
       case 'buildQuiz': return { paper: fakeFile('评量卷'), answers: fakeFile('答案卷') };
       case 'webContent': return web(payload);
       case 'saveWebpage': return { id: 'demo', pageUrl: '#', fileUrl: '#' };
+      case 'exportFile': return { name: '示范档案.txt', mimeType: 'text/plain', data: btoa('demo ' + payload.format) };
       default: throw new Error('示范模式不支援：' + action);
     }
   };
