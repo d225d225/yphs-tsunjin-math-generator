@@ -1,0 +1,52 @@
+// 用 Node 测试 Code.gs 里不需要 Google 服务的函数：node tests/test_code.js
+const fs = require('fs'), vm = require('vm'), path = require('path'), assert = require('assert');
+const ctx = { console };
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../apps_script/Code.gs'), 'utf8') +
+  '\nthis.__t={mathText_,checkBlueprint_,autoFixMinutes_,parseJson_,groupQuestions_,clampInt_};', ctx);
+const t = ctx.__t;
+let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; };
+
+// 数学式转换
+const cases = [
+  ['$x^2+2x+1$', 'x²+2x+1'], ['\\frac{1}{2}', '1/2'], ['\\frac{x+1}{3}', '(x+1)/3'],
+  ['\\sqrt{3}', '√3'], ['\\sqrt{x+1}', '√(x+1)'], ['30^\\circ', '30°'], ['a \\leq b', 'a ≤ b'],
+  ['\\angle ABC = 90^{\\circ}', '∠ABC = 90°'], ['x_1 + x_2', 'x₁ + x₂'], ['\\triangle ABC \\sim \\triangle DEF', '△ABC ∽ △DEF'],
+  ['y=a(x-h)^2+k', 'y=a(x-h)²+k'], ['\\pi r^2', 'π r²'], ['\\text{RM}\\,500', 'RM 500'], ['50\\%', '50%'],
+  ['普通文字没有符号', '普通文字没有符号'], ['\\sqrt[3]{8}', '³√8'], ['2^{x+1}', '2ˣ⁺¹'], ['2^{2a}', '2^(2a)'], ['\\left( x \\right)', '( x )'],
+];
+cases.forEach(([a, b]) => { assert.strictEqual(t.mathText_(a), b, a); pass++; });
+
+// 时间验证与自动修正
+const act = (phase, minutes) => ({ phase, minutes, title: 't' });
+const good = { periods: [{ activities: [act('引起动机', 5), act('发展活动', 22), act('综合活动', 8)] }] };
+ok(t.checkBlueprint_(good, 1).length === 0, 'good blueprint');
+const bad = { periods: [
+  { activities: [act('引起动机', 5), act('发展活动', 25), act('综合活动', 10)] },
+  { activities: [act('引起动机', 3), act('发展活动', 20)] },
+] };
+const probs = t.checkBlueprint_(bad, 3);
+ok(probs.some(p => p.includes('应有 3 节')), 'period count');
+ok(probs.some(p => p.includes('40 分钟')), 'sum 40');
+ok(probs.some(p => p.includes('缺少「综合活动」')), 'missing phase');
+ok(t.autoFixMinutes_(bad) === true, 'fixed flag');
+bad.periods.forEach(pd => ok(pd.activities.reduce((s, a) => s + a.minutes, 0) === 35, 'sum 35 after fix'));
+ok(bad.periods[0].activities[0].minutes === 5, 'motivation untouched');
+const tiny = { periods: [{ activities: [act('引起动机', 30), act('发展活动', 30), act('综合活动', 30)] }] };
+t.autoFixMinutes_(tiny);
+ok(tiny.periods[0].activities.reduce((s, a) => s + a.minutes, 0) === 35 && tiny.periods[0].activities.every(a => a.minutes >= 1), 'big overflow');
+const strs = { periods: [{ activities: [act('引起动机', '5'), act('发展活动', '22.4'), act('综合活动', 8)] }] };
+t.autoFixMinutes_(strs);
+ok(strs.periods[0].activities.reduce((s, a) => s + a.minutes, 0) === 35, 'string minutes');
+ok(t.autoFixMinutes_(JSON.parse(JSON.stringify(good))) === false, 'no change when ok');
+
+// JSON 解析
+ok(t.parseJson_('```json\n{"a":1}\n```').a === 1, 'fenced json');
+ok(t.parseJson_('好的：{"a":2} 完').a === 2, 'embedded json');
+
+// 题目分组排序
+const g = t.groupQuestions_([{ type: '计算' }, { type: '选择' }, { type: '证明' }, { type: '选择' }, { type: '填充' }]);
+ok(g.map(x => x.type).join() === '选择,填充,计算,证明' && g[0].items.length === 2, 'grouping');
+ok(t.clampInt_('99', 1, 12) === 12 && t.clampInt_('', 1, 12) === 1, 'clamp');
+
+console.log('全部通过：' + pass + ' 项');

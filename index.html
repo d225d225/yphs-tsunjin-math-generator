@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>循中AI强化数学教材产生器</title>
+<meta name="description" content="为循人中学数学老师设计：输入教学主题与目标，AI 产生教学活动设计表、教学简报、教学网页与评量卷。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23B91C1C'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='white' font-family='sans-serif'%3E%E2%88%91%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-inner">
+    <div>
+      <h1>循中AI强化数学教材产生器</h1>
+      <p class="sub">循人中学 × AI 数学教学合作｜一节课 35 分钟</p>
+    </div>
+    <div class="lang" role="group" aria-label="文字">
+      <button type="button" data-lang="zh-Hans" class="seg on">简体</button>
+      <button type="button" data-lang="zh-Hant" class="seg">繁體</button>
+    </div>
+  </div>
+  <nav class="wrap tabs" role="tablist">
+    <button role="tab" data-tab="gen" class="tab on">产生教材</button>
+    <button role="tab" data-tab="quiz" class="tab">随时出题</button>
+    <button role="tab" data-tab="train" class="tab">教师培训</button>
+    <button role="tab" data-tab="help" class="tab">使用说明</button>
+  </nav>
+</header>
+
+<div id="demoBanner" class="wrap banner" hidden>示范模式：尚未连接后端，产出的是示范内容，不会建立 Google 文件。</div>
+
+<main class="wrap">
+
+<!-- 登入 -->
+<section id="login" class="card narrow" hidden>
+  <h2>请输入通关密码</h2>
+  <p>通关密码由永平高中提供，用来保护 AI 使用额度。</p>
+  <form id="loginForm" class="row">
+    <input id="pw" type="password" autocomplete="current-password" placeholder="通关密码" required>
+    <button class="btn primary" type="submit">进入</button>
+  </form>
+  <p id="loginMsg" class="msg" role="alert"></p>
+</section>
+
+<!-- 产生教材 -->
+<section id="tab-gen" class="tabpane">
+  <form id="genForm" class="card" novalidate>
+    <h2>输入教学资料</h2>
+
+    <fieldset class="picker">
+      <legend>从课程标准选择章节（可略过）</legend>
+      <div class="grid3">
+        <label>课程<select id="selCourse"></select></label>
+        <label>年段<select id="selTerm"></select></label>
+        <label>章节<select id="selChapter"></select></label>
+      </div>
+      <p id="chapterInfo" class="hint"></p>
+    </fieldset>
+
+    <label class="field"><span class="no">1</span> 教学主题 <em>必填</em>
+      <input id="topic" required maxlength="80" placeholder="例如：一元二次函数的图像与最值">
+    </label>
+
+    <label class="field"><span class="no">2</span> 教学目标 <em>必填</em>
+      <textarea id="objectives" rows="4" required placeholder="每行一个目标，例如：&#10;学生能用配方法把 y=ax²+bx+c 写成 y=a(x−h)²+k&#10;学生能说出抛物线的开口方向、对称轴与顶点"></textarea>
+    </label>
+
+    <div class="grid2">
+      <label class="field"><span class="no">3</span> 本单元节数 <em>必填</em>
+        <span class="row tight"><input id="periods" type="number" min="1" max="12" value="2" required> 节　<strong id="minutes">共 70 分钟</strong></span>
+      </label>
+      <label class="field"><span class="no">4</span> 教材来源
+        <select id="source"></select>
+        <input id="sourceOther" placeholder="请填写教材来源" hidden>
+      </label>
+    </div>
+
+    <div class="field"><span class="no">5</span> 教师上传档案 <span class="hint">PDF、Word、PPT、图片、文字档，可多档，合计 15MB 以内</span>
+      <label id="drop" class="drop">
+        <input id="files" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.pptx,.txt,.md,.csv">
+        <span>点这里选择档案，或把档案拖进来</span>
+      </label>
+      <ul id="fileList" class="files"></ul>
+    </div>
+
+    <label class="field"><span class="no">6</span> 教学相关连结
+      <textarea id="links" rows="2" placeholder="每行一个网址，例如 GeoGebra 活动、教学影片、参考网页"></textarea>
+    </label>
+
+    <details class="more">
+      <summary>更多设定：设计者、评量卷题数与题型</summary>
+      <div class="grid2">
+        <label class="field">设计者（会写在教学活动设计表上）<input id="teacher" maxlength="40" placeholder="老师姓名"></label>
+        <label class="field">评量卷题数<input id="qCount" type="number" min="5" max="40" value="15"></label>
+      </div>
+      <div class="grid2">
+        <div class="field">题型
+          <div class="checks" id="qTypes">
+            <label><input type="checkbox" value="选择" checked>选择</label>
+            <label><input type="checkbox" value="填充" checked>填充</label>
+            <label><input type="checkbox" value="计算" checked>计算</label>
+            <label><input type="checkbox" value="证明">证明</label>
+          </div>
+        </div>
+        <div class="field">难度层次
+          <div class="checks" id="qLevels">
+            <label><input type="checkbox" value="基础" checked>基础</label>
+            <label><input type="checkbox" value="进阶" checked>进阶</label>
+            <label><input type="checkbox" value="挑战" checked>挑战</label>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <p id="formMsg" class="msg" role="alert"></p>
+    <div class="actions">
+      <button id="goBtn" class="btn primary big" type="submit">开始产生</button>
+    </div>
+  </form>
+
+  <section id="results" class="card" hidden>
+    <h2>产出结果</h2>
+    <p id="folderLine" class="hint"></p>
+
+    <div class="out" id="out-blueprint">
+      <div class="out-head"><h3>教学蓝图与时间分配</h3><span class="status"></span></div>
+      <div class="out-body"></div>
+    </div>
+    <div class="out" id="out-plan">
+      <div class="out-head"><h3>① 教学活动设计表（Google 文件）</h3><span class="status"></span></div>
+      <div class="out-body"></div>
+    </div>
+    <div class="out" id="out-slides">
+      <div class="out-head"><h3>② 教学简报（Google 简报，含讲稿）</h3><span class="status"></span></div>
+      <div class="out-body"></div>
+    </div>
+    <div class="out" id="out-web">
+      <div class="out-head"><h3>③ 教学网页（学生自学）</h3><span class="status"></span></div>
+      <div class="out-body"></div>
+    </div>
+    <div class="out" id="out-quiz">
+      <div class="out-head"><h3>④ 评量卷（含答案卷）</h3><span class="status"></span></div>
+      <div class="out-body"></div>
+    </div>
+    <p class="hint">提醒：AI 产出的内容请老师审阅后再使用，特别是数学计算与答案。</p>
+  </section>
+</section>
+
+<!-- 随时出题 -->
+<section id="tab-quiz" class="tabpane" hidden>
+  <form id="quickForm" class="card">
+    <h2>随时出题</h2>
+    <p>输入主题就能马上产生一组题目；按「再出一组」会避开已经出过的题目。</p>
+    <label class="field">题目主题 <em>必填</em><input id="qqTopic" required maxlength="80" placeholder="例如：毕氏定理的应用"></label>
+    <div class="grid2">
+      <label class="field">题数<input id="qqCount" type="number" min="3" max="30" value="8"></label>
+      <label class="field">年级／课程<input id="qqGrade" maxlength="40" placeholder="例如：初二下"></label>
+    </div>
+    <div class="grid2">
+      <div class="field">题型
+        <div class="checks" id="qqTypes">
+          <label><input type="checkbox" value="选择" checked>选择</label>
+          <label><input type="checkbox" value="填充" checked>填充</label>
+          <label><input type="checkbox" value="计算" checked>计算</label>
+          <label><input type="checkbox" value="证明">证明</label>
+        </div>
+      </div>
+      <div class="field">难度层次
+        <div class="checks" id="qqLevels">
+          <label><input type="checkbox" value="基础" checked>基础</label>
+          <label><input type="checkbox" value="进阶" checked>进阶</label>
+          <label><input type="checkbox" value="挑战">挑战</label>
+        </div>
+      </div>
+    </div>
+    <label class="field">其他要求<input id="qqNote" maxlength="200" placeholder="例如：以马来西亚节庆为情境；统考试卷二题型"></label>
+    <p id="qqMsg" class="msg" role="alert"></p>
+    <div class="actions">
+      <button id="qqGo" class="btn primary" type="submit">出题</button>
+      <button id="qqMore" class="btn" type="button" hidden>再出一组（不重复）</button>
+      <button id="qqSave" class="btn" type="button" hidden>存成 Google 文件</button>
+    </div>
+  </form>
+  <section id="qqOut" class="card" hidden>
+    <div class="out-head"><h2>题目</h2><label class="row tight"><input type="checkbox" id="qqShow"> 显示答案</label></div>
+    <ol id="qqList" class="qlist"></ol>
+    <p id="qqLinks"></p>
+  </section>
+</section>
+
+<!-- 教师培训 -->
+<section id="tab-train" class="tabpane card prose" hidden>
+  <h2>教师培训：用 AI 强化数学教学</h2>
+
+  <h3>一、这个工具能做什么</h3>
+  <p>老师输入六项资料（教学主题、教学目标、节数、教材来源、上传档案、相关连结），AI 会先规划「教学蓝图」，再依同一份蓝图产生四项教材：</p>
+  <ol>
+    <li><strong>教学活动设计表</strong>：Google 文件，对应独中课程标准的内容标准、学习标准（C／P／A）、表现标准与核心素养，每节时间刚好 35 分钟。</li>
+    <li><strong>教学简报</strong>：Google 简报，大字适合投影，备忘稿是可以照着讲的讲稿，也可以下载成 PowerPoint。</li>
+    <li><strong>教学网页</strong>：给学生课后自学，有重点整理、例题详解、互动练习，可以直接把连结发给学生。</li>
+    <li><strong>评量卷</strong>：统考题型（选择题四选一、作答题附配分），分基础／进阶／挑战三层，另附答案卷与评分标准。</li>
+  </ol>
+
+  <h3>二、三步骤上手</h3>
+  <ol>
+    <li>在「产生教材」从课程标准选择章节（会自动带入主题），或直接输入主题。</li>
+    <li>写下教学目标、节数，上传课本或讲义的 PDF，按「开始产生」。</li>
+    <li>大约 2–4 分钟后，四项教材的连结会出现在下方。按「建立副本」就能复制到自己的云端硬碟修改。</li>
+  </ol>
+
+  <h3>三、如何写好教学目标</h3>
+  <p>好的教学目标让 AI 设计出更贴近课堂的活动。建议格式：<strong>学生能 ＋ 具体动作 ＋ 学习内容 ＋ 条件或标准</strong>。</p>
+  <table class="tbl">
+    <thead><tr><th>不够具体</th><th>比较好</th></tr></thead>
+    <tbody>
+      <tr><td>了解二次函数</td><td>学生能用配方法把 y=ax²+bx+c 化成 y=a(x−h)²+k，并说出顶点坐标</td></tr>
+      <tr><td>会算毕氏定理</td><td>学生能在生活情境（如梯子靠墙）中列出毕氏定理算式并求出未知边长</td></tr>
+      <tr><td>学习统计图</td><td>学生能根据 40 笔数据制作累积频数多边形，并从图中读出四分位数</td></tr>
+    </tbody>
+  </table>
+  <p>目标可以对应课程标准的学习标准：认知（Ca 数学元素、Cb 数学知识、Cc 数学程序）、技能（Pa 数学化、Pb 分析、Pc 解决问题、Pd 沟通、Pe 使用工具）、情意（Aa 学习信心、Ab 动机、Ac 数学观）。</p>
+
+  <h3>四、35 分钟的时间规划</h3>
+  <table class="tbl">
+    <thead><tr><th>阶段</th><th>建议时间</th><th>重点</th></tr></thead>
+    <tbody>
+      <tr><td>引起动机</td><td>3–6 分钟</td><td>用课程标准建议的问题情境：故事、猜想与验证、生活连结、游戏、设置悬念等</td></tr>
+      <tr><td>发展活动</td><td>20–26 分钟</td><td>概念建构、例题、分组讨论、GeoGebra／Desmos 探索</td></tr>
+      <tr><td>综合活动</td><td>5–8 分钟</td><td>随堂练习、Kahoot! 或 Google Form 检核、归纳重点</td></tr>
+    </tbody>
+  </table>
+  <p>产生器会自动检查：每一节的活动时间加总必须刚好 35 分钟，不符合时会请 AI 重新调整。</p>
+
+  <h3>五、上传教材的诀窍</h3>
+  <ul>
+    <li>文字版 PDF 效果最好；扫描版也可以读，但请确认字迹清楚。</li>
+    <li>只上传这个单元需要的页面，档案越精简，AI 越能抓到重点。</li>
+    <li>可以上传统考历届试题，请 AI 依相同题型出题。</li>
+  </ul>
+
+  <h3>六、使用 AI 产出前必做的检查</h3>
+  <ul class="checklist">
+    <li>☐ 每一题答案都自己算过一次</li>
+    <li>☐ 用语符合独中课本（如巴仙、毕氏定理、范恩图）</li>
+    <li>☐ 难度符合班上学生程度</li>
+    <li>☐ 需要图形的题目，请自行补上图形</li>
+    <li>☐ 情境与人名合适，没有刻板印象</li>
+  </ul>
+
+  <h3>七、教师工作坊建议流程（2 节，共 70 分钟）</h3>
+  <table class="tbl">
+    <thead><tr><th>时间</th><th>活动</th></tr></thead>
+    <tbody>
+      <tr><td>第 1 节　0–10 分钟</td><td>示范：用一个单元从输入到产出完整走一次</td></tr>
+      <tr><td>10–25 分钟</td><td>实作：每位老师用自己下周要教的单元产生教材</td></tr>
+      <tr><td>25–35 分钟</td><td>检查：用第六项检查清单，两人一组互相检查 AI 产出</td></tr>
+      <tr><td>第 2 节　0–15 分钟</td><td>修改：在 Google 文件／简报上修改成自己的版本</td></tr>
+      <tr><td>15–25 分钟</td><td>出题：用「随时出题」做一份分层练习</td></tr>
+      <tr><td>25–35 分钟</td><td>分享与反思：哪些部分 AI 帮最多？哪些一定要老师把关？</td></tr>
+    </tbody>
+  </table>
+
+  <h3>八、常见问题</h3>
+  <dl>
+    <dt>出现「免费额度暂时用完」？</dt><dd>Gemini 免费版有每分钟与每日上限，请过几分钟或隔天再试。</dd>
+    <dt>产出时间很久？</dt><dd>节数越多、上传档案越大，需要的时间越长。可以先用 2 节测试。</dd>
+    <dt>文件可以修改吗？</dt><dd>可以。按「建立副本」会复制一份到你自己的云端硬碟，之后就能自由修改。</dd>
+  </dl>
+</section>
+
+<!-- 使用说明 -->
+<section id="tab-help" class="tabpane card prose" hidden>
+  <h2>使用说明</h2>
+  <ol>
+    <li>第一次使用请输入通关密码（同一个浏览器分页内只需输入一次）。</li>
+    <li>按「产生教材」，填写六项资料，按「开始产生」。</li>
+    <li>每一项产出都有自己的进度；某一项失败时，可以只按那一项的「重试」。</li>
+    <li>产出的档案都放在同一个云端资料夹，可以用「开启资料夹」一次看到全部。</li>
+    <li>上方可以切换「简体／繁體」，会同时改变网页文字与 AI 产出的文字。</li>
+  </ol>
+  <p>本工具使用 Google Gemini 产生内容。请勿上传学生个人资料。</p>
+</section>
+
+</main>
+
+<footer class="wrap foot">循中AI强化数学教材产生器｜永平高中 × 循人中学</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="assets/config.js"></script>
+<script src="assets/curriculum.js"></script>
+<script src="assets/webpage.js"></script>
+<script src="assets/mock.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
