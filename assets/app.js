@@ -4,7 +4,7 @@
   const $ = s => document.querySelector(s);
   const $$ = s => Array.from(document.querySelectorAll(s));
   const PERIOD = 35;
-  const MAX_BYTES = 15 * 1024 * 1024;
+  const MAX_BYTES = 10 * 1024 * 1024; // base64 后约 13MB，低于 Gemini 单次请求上限
   const API = (window.APP_CONFIG && window.APP_CONFIG.API_URL || '').trim();
   const MOCK = !API || /[?&]mock=1/.test(location.search);
 
@@ -14,7 +14,7 @@
     lget(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
     lset(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 忽略 */ } },
   };
-  const state = { password: store.get('tj-pw') || '', lang: store.lget('tj-lang') || 'zh-Hans', files: [], run: null, quick: null };
+  const state = { password: store.get('tj-pw') || '', files: [], run: null, quick: null };
 
   // ───────── 后端呼叫 ─────────
   async function api(action, payload) {
@@ -79,13 +79,11 @@
     fillSelect($('#selTerm'), c ? c.terms.map(t => t.term) : [], c ? '请选择年段' : '—');
     fillSelect($('#selChapter'), [], '—');
     $('#chapterInfo').textContent = c && c.note ? c.note : '';
-    convertLater();
   });
   $('#selTerm').addEventListener('change', () => {
     const c = C[$('#selCourse').value];
     const t = c && c.terms[$('#selTerm').value];
     fillSelect($('#selChapter'), t ? t.chapters.map(ch => '第 ' + ch[0]) : [], t ? '请选择章节' : '—');
-    convertLater();
   });
   $('#selChapter').addEventListener('change', () => {
     const ch = currentChapter();
@@ -93,7 +91,6 @@
     if (ch) $('#topic').value = ch.name.replace(/^[0-9]+\s*/, '');
     if (ch && !$('#qqTopic').value) $('#qqTopic').value = $('#topic').value;
     if (ch && !$('#qqGrade').value) $('#qqGrade').value = ch.term;
-    convertLater();
   });
   function currentChapter() {
     const c = C[$('#selCourse').value];
@@ -102,13 +99,11 @@
     return ch ? { course: c.course, term: t.term, name: ch[0], detail: ch[1] } : null;
   }
 
-  $('#source').innerHTML = (window.SOURCES || []).map(s => `<option>${s}</option>`).join('');
-  $('#source').addEventListener('change', () => { $('#sourceOther').hidden = $('#source').value !== '其他'; });
+  $('#sourceList').innerHTML = (window.SOURCES || []).map(s => `<option value="${s}">`).join('');
 
   const updateMinutes = () => {
     const n = Math.max(1, Math.min(12, parseInt($('#periods').value, 10) || 1));
     $('#minutes').textContent = '共 ' + n * PERIOD + ' 分钟';
-    convertLater();
   };
   $('#periods').addEventListener('input', updateMinutes);
   updateMinutes();
@@ -139,9 +134,8 @@
       ul.appendChild(li);
     });
     const total = state.files.reduce((s, f) => s + f.size, 0);
-    if (total > MAX_BYTES) $('#formMsg').textContent = '上传档案合计超过 15MB，请移除部分档案';
-    else if (/15MB/.test($('#formMsg').textContent)) $('#formMsg').textContent = '';
-    convertLater();
+    if (total > MAX_BYTES) $('#formMsg').textContent = '上传档案合计超过 10MB，请移除部分档案';
+    else if (/10MB/.test($('#formMsg').textContent)) $('#formMsg').textContent = '';
   }
 
   const readAs = (file, how) => new Promise((ok, no) => {
@@ -188,8 +182,8 @@
   // ───────── 产出卡片 ─────────
   const card = id => ({
     el: $('#out-' + id),
-    status(cls, text) { const s = this.el.querySelector('.status'); s.className = 'status ' + cls; s.textContent = text; convertLater(); },
-    body(html) { this.el.querySelector('.out-body').innerHTML = html; convertLater(); },
+    status(cls, text) { const s = this.el.querySelector('.status'); s.className = 'status ' + cls; s.textContent = text; },
+    body(html) { this.el.querySelector('.out-body').innerHTML = html; },
   });
   const linkBtn = (href, text, primary) => `<a class="btn small${primary ? ' primary' : ''}" href="${href}" target="_blank" rel="noopener">${text}</a>`;
   const fileLinks = (f, office) => `<div class="links">${linkBtn(f.url, '开启', true)}${linkBtn(f.copyUrl, '建立副本（可修改）')}${linkBtn(f.officeUrl, '下载 ' + office)}${linkBtn(f.pdfUrl, '下载 PDF')}</div>`;
@@ -219,7 +213,7 @@
     if (!topic) { msg.textContent = '请填写教学主题'; $('#topic').focus(); return; }
     if (!objectives) { msg.textContent = '请填写教学目标'; $('#objectives').focus(); return; }
     if (!(periods >= 1 && periods <= 12)) { msg.textContent = '节数请填 1 到 12'; $('#periods').focus(); return; }
-    if (state.files.reduce((s, f) => s + f.size, 0) > MAX_BYTES) { msg.textContent = '上传档案合计超过 15MB，请移除部分档案'; return; }
+    if (state.files.reduce((s, f) => s + f.size, 0) > MAX_BYTES) { msg.textContent = '上传档案合计超过 10MB，请移除部分档案'; return; }
     const qTypes = checked('#qTypes'), qLevels = checked('#qLevels');
     if (!qTypes.length || !qLevels.length) { msg.textContent = '评量卷请至少选择一种题型与一个难度层次'; return; }
 
@@ -231,13 +225,14 @@
     $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
 
     const ch = currentChapter();
-    const source = $('#source').value === '其他' ? ($('#sourceOther').value.trim() || '其他') : $('#source').value;
+    const sourceType = (document.querySelector('input[name=sourceType]:checked') || {}).value || '';
+    const sourceDetail = $('#sourceDetail').value.trim();
     const run = state.run = {};
     try {
       await step('blueprint', 'AI 规划 ' + periods + ' 节课…', async c => {
         const prepared = await prepareFiles();
         const r = await api('blueprint', {
-          topic, objectives, periods, source, lang: state.lang,
+          topic, objectives, periods, sourceType, sourceDetail, className: $('#className').value.trim(),
           grade: ch ? ch.course + ' ' + ch.term : '',
           chapterRef: ch ? ch.course + ' ' + ch.term + ' 第 ' + ch.name + '：' + ch.detail : '',
           teacher: $('#teacher').value.trim(),
@@ -253,7 +248,7 @@
     }
 
     const bp = run.blueprint;
-    const quizConfig = { count: parseInt($('#qCount').value, 10) || 15, types: qTypes, levels: qLevels, lang: state.lang };
+    const quizConfig = { count: parseInt($('#qCount').value, 10) || 15, types: qTypes, levels: qLevels };
     await Promise.allSettled([
       step('plan', '建立 Google 文件…', async c => {
         const f = await api('buildLessonPlan', { blueprint: bp, folderId: run.folderId });
@@ -276,7 +271,7 @@
       }),
       step('web', 'AI 撰写教学网页…', async c => {
         const content = await api('webContent', { blueprint: bp });
-        const html = window.buildStudentPage(content, { lang: state.lang, topic: bp.unitTitle, terms: bp.terms });
+        const html = window.buildStudentPage(content, { topic: bp.unitTitle, terms: bp.terms });
         c.status('run', '储存到云端…');
         const saved = await api('saveWebpage', { folderId: run.folderId, html, name: (bp.unitTitle || '教学网页') + '｜教学网页' });
         c.status('ok', '完成');
@@ -319,7 +314,6 @@
       ${notes.map(n => `<p class="hint">${escapeHtml(n)}</p>`).join('')}${html}`);
     $('#folderLine').innerHTML = `所有产出都放在同一个云端资料夹：<a href="${r.folderUrl}" target="_blank" rel="noopener">开启资料夹</a>` +
       (r.shared === false ? '<br>⚠ 学校帐号不允许「知道连结的任何人可检视」，外校老师可能无法开启，请改用可以对外分享的帐号。' : '');
-    convertLater();
   }
 
   // ───────── 随时出题 ─────────
@@ -336,8 +330,7 @@
     try {
       const r = await api('buildQuiz', { quiz: { title: q.title, questions: q.all }, suffix: '随堂练习' });
       $('#qqLinks').innerHTML = `<strong>题目卷</strong>${fileLinks(r.paper, 'Word')}<br><strong>答案卷</strong>${fileLinks(r.answers, 'Word')}`;
-      convertLater();
-    } catch (err) {
+      } catch (err) {
       $('#qqLinks').textContent = '';
       $('#qqMsg').textContent = err.message;
     } finally { b.disabled = false; }
@@ -359,7 +352,7 @@
       const r = await api('quizContent', {
         config: {
           topic: topic + (grade ? '（' + grade + '）' : ''), count: parseInt($('#qqCount').value, 10) || 8,
-          types, levels, note: $('#qqNote').value.trim(), lang: state.lang, avoid: prev.map(q => q.question),
+          types, levels, note: $('#qqNote').value.trim(), avoid: prev.map(q => q.question),
         },
       });
       state.quick.title = r.title || topic;
@@ -373,8 +366,7 @@
     } finally {
       btns.forEach(b => { b.disabled = false; });
       $('#qqGo').textContent = '出题';
-      convertLater();
-    }
+      }
   }
 
   function renderQuick() {
@@ -384,81 +376,7 @@
       <div>${escapeHtml(x.question).replace(/\n/g, '<br>')}</div>
       ${(x.options || []).length ? `<div class="opts">${x.options.map((o, i) => `<span>${'ABCD'[i]}. ${escapeHtml(o)}</span>`).join('')}</div>` : ''}
       <div class="ans"><strong>答案：</strong>${escapeHtml(x.answer)}${x.solution ? '<br><strong>解：</strong>' + escapeHtml(x.solution).replace(/\n/g, '<br>') : ''}</div></li>`).join('');
-    convertLater();
   }
-
-  // ───────── 简体／繁體 ─────────
-  let toTrad = null;
-  const original = new WeakMap();
-  let observer = null;
-
-  async function loadConverter() {
-    if (toTrad) return toTrad;
-    await new Promise((ok, no) => {
-      const s = document.createElement('script');
-      s.src = 'https://cdn.jsdelivr.net/npm/opencc-js@1.0.5/dist/umd/cn2t.js';
-      s.onload = ok;
-      s.onerror = () => no(new Error('繁体转换工具载入失败'));
-      document.head.appendChild(s);
-    });
-    toTrad = window.OpenCC.Converter({ from: 'cn', to: 'tw' });
-    return toTrad;
-  }
-
-  function walk(root, fn) {
-    const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-      acceptNode: n => (n.parentElement && n.parentElement.closest('script,style,textarea,iframe,.katex') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
-    });
-    let n;
-    while ((n = tw.nextNode())) fn(n);
-  }
-
-  function applyLang(root) {
-    root = root || document.body;
-    if (observer) observer.disconnect();
-    walk(root, n => {
-      if (!n.nodeValue.trim()) return;
-      if (state.lang === 'zh-Hant') {
-        const conv = toTrad(n.nodeValue);
-        if (conv !== n.nodeValue) { if (!original.has(n)) original.set(n, n.nodeValue); n.nodeValue = conv; }
-      } else if (original.has(n)) {
-        n.nodeValue = original.get(n);
-        original.delete(n);
-      }
-    });
-    root.querySelectorAll('[placeholder]').forEach(el => {
-      if (state.lang === 'zh-Hant') {
-        if (!el.dataset.ph) el.dataset.ph = el.placeholder;
-        el.placeholder = toTrad(el.dataset.ph);
-      } else if (el.dataset.ph) el.placeholder = el.dataset.ph;
-    });
-    if (state.lang === 'zh-Hant') {
-      document.title = toTrad('循中AI强化数学教材产生器');
-      observer = observer || new MutationObserver(() => convertLater());
-      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
-    } else {
-      document.title = '循中AI强化数学教材产生器';
-    }
-    document.documentElement.lang = state.lang;
-  }
-
-  let pending = 0;
-  function convertLater() {
-    if (state.lang !== 'zh-Hant' || !toTrad) return;
-    cancelAnimationFrame(pending);
-    pending = requestAnimationFrame(() => applyLang(document.body));
-  }
-
-  async function setLang(lang) {
-    state.lang = lang;
-    store.lset('tj-lang', lang);
-    $$('.seg').forEach(b => b.classList.toggle('on', b.dataset.lang === lang));
-    if (lang === 'zh-Hant') {
-      try { await loadConverter(); } catch (err) { alert(err.message); state.lang = 'zh-Hans'; setLang('zh-Hans'); return; }
-    }
-    applyLang(document.body);
-  }
-  $$('.seg').forEach(b => b.addEventListener('click', () => setLang(b.dataset.lang)));
 
   // ───────── 小工具 ─────────
   function checked(sel) { return $$(sel + ' input:checked').map(i => i.value); }
@@ -478,5 +396,4 @@
   $('#demoBanner').hidden = !MOCK;
   if (MOCK) state.password = 'demo';
   showLogin(!MOCK && !state.password);
-  if (state.lang === 'zh-Hant') setLang('zh-Hant');
 })();

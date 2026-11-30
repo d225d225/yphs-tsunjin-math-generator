@@ -15,10 +15,7 @@
 
   window.buildStudentPage = function (c, meta) {
     meta = meta || {};
-    const lang = meta.lang === 'zh-Hant' ? 'zh-Hant' : 'zh-Hans';
-    const t = lang === 'zh-Hant'
-      ? { goals: '學習目標', key: '重點整理', ex: '例題', sol: '看詳解', prac: '互動練習', right: '答對了！', wrong: '再想想，正確答案是 ', terms: '數學名詞（華／英／馬來）', ch: '挑戰題', self: '自我檢核', foot: '本網頁由循中AI強化數學教材產生器產生，內容經老師審閱後使用。', period: '第 {n} 節', zh: '華文', en: '英文', ms: '馬來文' }
-      : { goals: '学习目标', key: '重点整理', ex: '例题', sol: '看详解', prac: '互动练习', right: '答对了！', wrong: '再想想，正确答案是 ', terms: '数学名词（华／英／马来）', ch: '挑战题', self: '自我检核', foot: '本网页由循中AI强化数学教材产生器产生，内容经老师审阅后使用。', period: '第 {n} 节', zh: '华文', en: '英文', ms: '马来文' };
+    const t = { goals: '学习目标', key: '重点整理', ex: '例题', sol: '看详解', prac: '互动练习', right: '答对了！', wrong: '再想想，正确答案是 ', terms: '数学名词（华／英／马来）', ch: '挑战题', self: '自我检核', foot: '本网页由循中AI强化数学教材产生器产生，内容经老师审阅后使用。', period: '第 {n} 节', zh: '华文' };
     const sections = (c.sections || []).map((s, si) => `
 <section class="sec" id="s${si + 1}">
   <h2><span class="pill">${t.period.replace('{n}', esc(s.period || si + 1))}</span>${txt(s.title)}</h2>
@@ -54,7 +51,7 @@ ${c.selfCheck.map((s, i) => `<li><label><input type="checkbox" data-i="${i}"> ${
     const nav = (c.sections || []).map((s, i) => `<a href="#s${i + 1}">${t.period.replace('{n}', esc(s.period || i + 1))}</a>`).join('');
 
     return `<!doctype html>
-<html lang="${lang}">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

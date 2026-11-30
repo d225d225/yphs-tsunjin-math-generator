@@ -1,0 +1,27 @@
+{
+  "unitTitle": "一元二次函数的图像与最值", "grade": "初中数学 初二下",
+  "objectives": ["学生能用配方法把 y=ax²+bx+c 化成 y=a(x−h)²+k", "学生能说出抛物线的开口方向、对称轴与顶点"],
+  "contentStandards": ["11.3 一元二次式的图像、对称轴、顶点"],
+  "learningStandards": [{ "code": "Cb", "dimension": "认知", "description": "理解图像与系数的关系" }],
+  "performanceStandards": [{ "code": "Cb3", "level": "运用", "description": "运用顶点式求最值" }],
+  "coreLiteracies": ["A3 创意思维与解决问题"],
+  "terms": [{ "zh": "抛物线", "en": "parabola", "ms": "parabola" }],
+  "aiIntegration": ["学生用 Desmos 验证配方结果"], "differentiation": "基础组提供提示卡", "homework": "课本习题 11.3",
+  "references": ["董总《初中数学》初二下 第 11 章", "<b>测试跳脱</b>"],
+  "worksheet": { "title": "二次函数学习单", "items": ["写出 y=x²−4x+1 的顶点", "y=−2(x+1)²+3 的最大值是多少？"] },
+  "periods": [
+    { "no": 1, "title": "认识抛物线", "activities": [
+      { "phase": "准备活动", "minutes": 5, "title": "喷水池的水柱", "teacher": "展示照片并提问", "students": "描述形状", "resources": "投影片", "assessment": "口头回答" },
+      { "phase": "发展活动", "minutes": 12, "title": "描点画图", "teacher": "引导列表", "students": "分组描点", "resources": "方格纸", "assessment": "学习单" },
+      { "phase": "发展活动", "minutes": 10, "title": "GeoGebra 探索", "teacher": "示范滑杆", "students": "记录变化", "resources": "GeoGebra", "assessment": "观察" },
+      { "phase": "综合活动", "minutes": 8, "title": "随堂练习", "teacher": "Kahoot! 检核", "students": "作答", "resources": "Kahoot!", "assessment": "正确率" }],
+      "examples": [{ "question": "y=−2x²+3 的开口方向？", "solution": "a<0，开口向下" }], "boardPlan": "定义与图像" },
+    { "no": 2, "title": "配方法求顶点", "activities": [
+      { "phase": "准备活动", "minutes": 4, "title": "复习完全平方式", "teacher": "提问", "students": "口答", "resources": "白板", "assessment": "口头" },
+      { "phase": "发展活动", "minutes": 24, "title": "配方法步骤", "teacher": "示范", "students": "练习", "resources": "投影片", "assessment": "观察" },
+      { "phase": "综合活动", "minutes": 7, "title": "出口卡", "teacher": "归纳", "students": "完成出口卡", "resources": "出口卡", "assessment": "出口卡" }],
+      "examples": [{ "question": "把 y=x²−6x+5 化成顶点式", "solution": "y=(x−3)²−4" }] }
+  ],
+  "input": { "topic": "二次函数", "className": "初二忠", "teacher": "陈老师", "sourceType": "教科书", "sourceDetail": "董总统一课本",
+    "links": ["https://www.geogebra.org/m/abc"], "fileNames": ["讲义.pdf"] }
+}

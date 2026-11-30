@@ -6,7 +6,7 @@
       title: '从生活中的抛物线认识二次函数', situationMethod: '连结学生的生活',
       goals: ['认识一元二次函数 y=ax²+bx+c 的形式', '能描点画出 y=x² 与 y=−x² 的图像'],
       activities: [
-        { phase: '引起动机', minutes: 5, title: '吉隆坡喷水池的水柱', teacher: '播放 KLCC 公园喷水池照片，提问水柱的形状', students: '观察并描述水柱的路径', resources: '投影片、照片', assessment: '口头回答' },
+        { phase: '准备活动', minutes: 5, title: '吉隆坡喷水池的水柱', teacher: '播放 KLCC 公园喷水池照片，提问水柱的形状', students: '观察并描述水柱的路径', resources: '投影片、照片', assessment: '口头回答' },
         { phase: '发展活动', minutes: 12, title: '描点画图', teacher: '引导学生列表计算 y=x² 的值并描点', students: '分组完成表格并在方格纸上描点', resources: '方格纸、学习单', assessment: '学习单' },
         { phase: '发展活动', minutes: 10, title: 'GeoGebra 探索 a 的影响', teacher: '示范拖动滑杆改变 a 值', students: '记录 a>0 与 a<0 时开口方向的变化', resources: 'GeoGebra', assessment: '观察记录' },
         { phase: '综合活动', minutes: 8, title: '随堂练习与归纳', teacher: '用 Kahoot! 出 4 题检核', students: '作答并说出开口方向的判断方法', resources: 'Kahoot!', assessment: '即时答题正确率' },
@@ -19,7 +19,7 @@
       title: '配方法求顶点与对称轴', situationMethod: '新旧知识连接点',
       goals: ['能用配方法把一般式化成顶点式', '能说出对称轴与顶点坐标'],
       activities: [
-        { phase: '引起动机', minutes: 4, title: '复习完全平方式', teacher: '请学生口答 (x+3)² 的展开式', students: '口答并说明规律', resources: '白板', assessment: '口头回答' },
+        { phase: '准备活动', minutes: 4, title: '复习完全平方式', teacher: '请学生口答 (x+3)² 的展开式', students: '口答并说明规律', resources: '白板', assessment: '口头回答' },
         { phase: '发展活动', minutes: 14, title: '配方法步骤', teacher: '以 y=x²−6x+5 示范配方法', students: '跟着步骤完成并说出顶点', resources: '投影片', assessment: '课堂观察' },
         { phase: '发展活动', minutes: 10, title: '小组挑战', teacher: '发下 4 题配方练习，巡视指导', students: '分组完成并上台分享', resources: '学习单', assessment: '小组发表' },
         { phase: '综合活动', minutes: 7, title: '归纳与出口卡', teacher: '归纳顶点式 y=a(x−h)²+k', students: '完成出口卡一题', resources: '出口卡', assessment: '出口卡' },
@@ -32,7 +32,7 @@
       title: '最大值与最小值的应用', situationMethod: '利用问题假设问题情境',
       goals: ['能利用顶点求二次函数的最大值或最小值', '能解决生活中的最值问题'],
       activities: [
-        { phase: '引起动机', minutes: 5, title: '夜市摊位的定价', teacher: '提出：摊位定价多少，利润最大？', students: '猜测并说明理由', resources: '投影片', assessment: '口头回答' },
+        { phase: '准备活动', minutes: 5, title: '夜市摊位的定价', teacher: '提出：摊位定价多少，利润最大？', students: '猜测并说明理由', resources: '投影片', assessment: '口头回答' },
         { phase: '发展活动', minutes: 13, title: '建立利润函数', teacher: '引导学生列出利润 P 与定价 x 的关系', students: '分组列式并配方求最大值', resources: '学习单', assessment: '学习单' },
         { phase: '发展活动', minutes: 9, title: 'Desmos 验证', teacher: '用 Desmos 画出利润函数验证答案', students: '比较图像顶点与计算结果', resources: 'Desmos', assessment: '课堂观察' },
         { phase: '综合活动', minutes: 8, title: '统考题型练习', teacher: '出两题统考题型练习并讲评', students: '个人作答后互评', resources: '练习卷', assessment: '练习卷' },
@@ -58,6 +58,7 @@
       resources: ['GeoGebra', 'Desmos', 'Kahoot!', '方格纸'], aiIntegration: ['课前用 AI 产生分层练习，老师验算后使用', '学生用 Desmos 验证配方结果'],
       materialNotes: p.fileNames && p.fileNames.length ? '依上传教材设计' : '未上传教材，依课程标准设计',
       differentiation: '基础组提供配方步骤提示卡；挑战组加做含参数的最值问题。', homework: '课本习题与教学网页互动练习',
+      references: ['董总《初中数学》初二下 第 11 章'], worksheet: { title: '二次函数学习单', items: ['写出 y=x²−4x+1 的顶点', 'y=−2(x+1)²+3 的最大值是多少？'] },
       periods, periodMinutes: 35, input: p,
     };
   }

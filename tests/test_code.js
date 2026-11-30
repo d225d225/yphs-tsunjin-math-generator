@@ -3,7 +3,7 @@ const fs = require('fs'), vm = require('vm'), path = require('path'), assert = r
 const ctx = { console };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../apps_script/Code.gs'), 'utf8') +
-  '\nthis.__t={mathText_,checkBlueprint_,autoFixMinutes_,parseJson_,groupQuestions_,clampInt_};', ctx);
+  '\nthis.__t={mathText_,checkBlueprint_,autoFixMinutes_,parseJson_,groupQuestions_,clampInt_,normType_,normLevel_,T,lessonPlanHtml_,sourceLine_};', ctx);
 const t = ctx.__t;
 let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; };
 
@@ -19,11 +19,11 @@ cases.forEach(([a, b]) => { assert.strictEqual(t.mathText_(a), b, a); pass++; })
 
 // 时间验证与自动修正
 const act = (phase, minutes) => ({ phase, minutes, title: 't' });
-const good = { periods: [{ activities: [act('引起动机', 5), act('发展活动', 22), act('综合活动', 8)] }] };
+const good = { periods: [{ activities: [act('准备活动', 5), act('发展活动', 22), act('综合活动', 8)] }] };
 ok(t.checkBlueprint_(good, 1).length === 0, 'good blueprint');
 const bad = { periods: [
-  { activities: [act('引起动机', 5), act('发展活动', 25), act('综合活动', 10)] },
-  { activities: [act('引起动机', 3), act('发展活动', 20)] },
+  { activities: [act('准备活动', 5), act('发展活动', 25), act('综合活动', 10)] },
+  { activities: [act('准备活动', 3), act('发展活动', 20)] },
 ] };
 const probs = t.checkBlueprint_(bad, 3);
 ok(probs.some(p => p.includes('应有 3 节')), 'period count');
@@ -32,10 +32,10 @@ ok(probs.some(p => p.includes('缺少「综合活动」')), 'missing phase');
 ok(t.autoFixMinutes_(bad) === true, 'fixed flag');
 bad.periods.forEach(pd => ok(pd.activities.reduce((s, a) => s + a.minutes, 0) === 35, 'sum 35 after fix'));
 ok(bad.periods[0].activities[0].minutes === 5, 'motivation untouched');
-const tiny = { periods: [{ activities: [act('引起动机', 30), act('发展活动', 30), act('综合活动', 30)] }] };
+const tiny = { periods: [{ activities: [act('准备活动', 30), act('发展活动', 30), act('综合活动', 30)] }] };
 t.autoFixMinutes_(tiny);
 ok(tiny.periods[0].activities.reduce((s, a) => s + a.minutes, 0) === 35 && tiny.periods[0].activities.every(a => a.minutes >= 1), 'big overflow');
-const strs = { periods: [{ activities: [act('引起动机', '5'), act('发展活动', '22.4'), act('综合活动', 8)] }] };
+const strs = { periods: [{ activities: [act('准备活动', '5'), act('发展活动', '22.4'), act('综合活动', 8)] }] };
 t.autoFixMinutes_(strs);
 ok(strs.periods[0].activities.reduce((s, a) => s + a.minutes, 0) === 35, 'string minutes');
 ok(t.autoFixMinutes_(JSON.parse(JSON.stringify(good))) === false, 'no change when ok');
@@ -48,5 +48,22 @@ ok(t.parseJson_('好的：{"a":2} 完').a === 2, 'embedded json');
 const g = t.groupQuestions_([{ type: '计算' }, { type: '选择' }, { type: '证明' }, { type: '选择' }, { type: '填充' }]);
 ok(g.map(x => x.type).join() === '选择,填充,计算,证明' && g[0].items.length === 2, 'grouping');
 ok(t.clampInt_('99', 1, 12) === 12 && t.clampInt_('', 1, 12) === 1, 'clamp');
+
+// 繁体 AI 输出：阶段名称要能辨识
+const hant = { periods: [{ activities: [act('引起動機', 5), act('發展活動', 22), act('綜合活動', 8)] }] };
+ok(t.checkBlueprint_(hant, 1).length === 0, 'traditional phases accepted');
+ok(hant.periods[0].activities.map(a => a.phase).join() === '准备活动,发展活动,综合活动', 'phases normalized');
+ok(t.normType_('選擇題') === '选择' && t.normType_('證明') === '证明' && t.normType_('計算題') === '计算', 'types');
+ok(t.normLevel_('基礎') === '基础' && t.normLevel_('挑戰') === '挑战', 'levels');
+
+// 教学活动设计表（依范本）
+ok(t.checkBlueprint_({ periods: [{ activities: [act('引起动机', 5), act('发展活动', 22), act('综合活动', 8)] }] }, 1).length === 0, '引起动机 视为准备活动');
+const sample = JSON.parse(fs.readFileSync(path.join(__dirname, 'sample_blueprint.json'), 'utf8'));
+const html = t.lessonPlanHtml_(sample);
+['教学领域', '数学科', '教学单元', '授课班级', '教学教师', '实施节数', '每节 35 分钟', '教材来源', '教学目标',
+ '壹、准备活动', '贰、发展活动', '参、综合活动', '活动一：', '活动二：', '参考资料（含论文', '附录（学习单'].forEach(k => ok(html.includes(k), 'plan has ' + k));
+ok(html.includes('☑教科书<u>&nbsp;董总统一课本&nbsp;</u>版</span>'), 'source checked');
+ok(!/<script/i.test(html) && html.includes('&lt;b&gt;'), 'escaped');
+fs.writeFileSync(path.join(__dirname, 'out_lesson_plan.html'), html);
 
 console.log('全部通过：' + pass + ' 项');

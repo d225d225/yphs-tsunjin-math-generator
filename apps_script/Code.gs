@@ -14,7 +14,7 @@
 const APP_NAME = '循中AI强化数学教材产生器';
 const PERIOD_MIN = 35;
 const DEFAULT_MODELS = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash-lite'];
-const PHASES = ['引起动机', '发展活动', '综合活动'];
+const PHASES = ['准备活动', '发展活动', '综合活动'];
 
 // ───────────────────────── 进入点 ─────────────────────────
 
@@ -70,7 +70,9 @@ function testSetup() {
   const slides = SlidesApp.create('授权测试（可删除）');
   DriveApp.getFileById(doc.getId()).setTrashed(true);
   DriveApp.getFileById(slides.getId()).setTrashed(true);
-  console.log('✔ Google 文件与简报权限正常');
+  const imported = htmlToDoc_('<p>授权测试</p><table border="1"><tr><td colspan="2">合并储存格</td></tr><tr><td>1</td><td>2</td></tr></table>', '授权测试（可删除）', folder.getId());
+  DriveApp.getFileById(imported).setTrashed(true);
+  console.log('✔ Google 文件、简报与表格汇入权限正常');
   const r = gemini_([{ text: '请只输出 JSON：{"ok":true,"msg":"你好"}' }]);
   console.log('✔ Gemini 连线正常：' + JSON.stringify(r.data) + '（模型 ' + r.model + '）');
   try {
@@ -103,7 +105,7 @@ function blueprint_(p) {
     const fix = gemini_([{
       text: '以下是你上一版输出的教学蓝图 JSON，它有这些问题：\n- ' + problems.join('\n- ') +
         '\n\n请修正上述问题后，输出完整的 JSON（结构不变）。提醒：共 ' + n + ' 节，每节所有活动的 minutes 加总必须刚好等于 ' +
-        PERIOD_MIN + '，每节都要有引起动机、发展活动、综合活动。\n\n' + JSON.stringify(bp),
+        PERIOD_MIN + '，每节都要有准备活动、发展活动、综合活动。\n\n' + JSON.stringify(bp),
     }]);
     bp = fix.data;
     problems = checkBlueprint_(bp, n);
@@ -111,8 +113,9 @@ function blueprint_(p) {
   const autoFixed = autoFixMinutes_(bp);
   bp.periodMinutes = PERIOD_MIN;
   bp.input = {
-    topic: p.topic, objectives: p.objectives, periods: n, source: p.source, grade: p.grade,
-    chapterRef: p.chapterRef, teacher: p.teacher, lang: p.lang, links: p.links || [],
+    topic: p.topic, objectives: p.objectives, periods: n, grade: p.grade, className: p.className,
+    sourceType: p.sourceType, sourceDetail: p.sourceDetail,
+    chapterRef: p.chapterRef, teacher: p.teacher, links: p.links || [],
     fileNames: (p.files || []).map(f => f.name).concat((p.texts || []).map(t => t.name)),
   };
   return {
@@ -125,22 +128,23 @@ function blueprint_(p) {
 function blueprintPrompt_(p, n) {
   const texts = (p.texts || []).map(t => '【档案：' + t.name + '】\n' + String(t.text || '').slice(0, 30000)).join('\n\n');
   return [
-    langRule_(p.lang),
+    langRule_(),
     '请为以下单元设计 ' + n + ' 节课的教学蓝图。循人中学一节课 ' + PERIOD_MIN + ' 分钟，所以共 ' + n * PERIOD_MIN + ' 分钟。',
     '',
     '【教学主题】' + (p.topic || ''),
     '【教学目标（老师填写）】\n' + (p.objectives || ''),
     '【适用年级／课程】' + (p.grade || '未指定'),
     '【对应课程标准】' + (p.chapterRef || '请依主题自行对应独中课程标准'),
-    '【教材来源】' + (p.source || '未指定'),
+    '【授课班级】' + (p.className || '未指定'),
+    '【教材来源】' + ((p.sourceType || '') + (p.sourceDetail ? '：' + p.sourceDetail : '') || '未指定'),
     '【设计者】' + (p.teacher || ''),
     (p.files && p.files.length) ? '【老师上传的教材】见附件（' + p.files.map(f => f.name).join('、') + '）' : '',
     texts ? '【老师上传的教材（文字）】\n' + texts : '',
     (p.links && p.links.length) ? '【教学相关连结】\n' + p.links.join('\n') : '',
     '',
     '设计要求：',
-    '1. 恰好 ' + n + ' 节。每一节都必须包含「引起动机」「发展活动」「综合活动」三个阶段（phase 只能填这三个词），每个活动的 minutes 为正整数，且每一节所有活动的 minutes 加总必须刚好等于 ' + PERIOD_MIN + '。建议引起动机 3–6 分钟、发展活动 20–26 分钟、综合活动 5–8 分钟。',
-    '2. 以学生为主体：安排探究、分组讨论、任务学习；引起动机采用课程标准建议的问题情境法之一（借助故事、猜想和验证、连结生活、利用问题、利用游戏、设立疑点、动手实验操作、设置悬念、新旧知识连接点），并写明是哪一种。',
+    '1. 恰好 ' + n + ' 节。每一节都必须包含「准备活动」「发展活动」「综合活动」三个阶段（phase 只能填这三个词；准备活动即引起动机），每个活动的 minutes 为正整数，且每一节所有活动的 minutes 加总必须刚好等于 ' + PERIOD_MIN + '。建议准备活动 3–6 分钟、发展活动 20–26 分钟（安排 2–3 个活动，即活动一、活动二、活动三）、综合活动 5–8 分钟。',
+    '2. 以学生为主体：安排探究、分组讨论、任务学习；准备活动采用课程标准建议的问题情境法之一（借助故事、猜想和验证、连结生活、利用问题、利用游戏、设立疑点、动手实验操作、设置悬念、新旧知识连接点），并写明是哪一种。',
     '3. 学习标准与表现标准使用独中《高中数学课程标准》的代码：认知 Ca 数学元素、Cb 数学知识、Cc 数学程序（层次 1记忆 2理解 3运用 4分析 5评估 6创造）；技能 Pa 数学化、Pb 分析、Pc 解决问题、Pd 沟通、Pe 使用工具（层次 1模仿 2操作 3精确 4协调 5自然化）；情意 Aa 学习信心、Ab 动机、Ac 数学观（层次 1接受 2反应 3价值判断 4价值的组织 5价值的性格化）。表现标准的 code 写成如 Cb2、Pa3、Aa4。',
     '4. 核心素养从独中九项核心素养中选 2–3 项：A1 身心平衡与美感素养、A2 善用知识与运用科技、A3 创意思维与解决问题、B1 积极态度与正面价值、B2 领导能力与团队合作、B3 语言素养与沟通表达、C1 品德素质与人文关怀、C2 国家认同与多元文化、C3 全球视野与永续发展。',
     '5. 若老师上传了教材，例题与活动必须以教材内容为依据，并在 materialNotes 说明用到教材的哪些部分；若没有上传，materialNotes 写「未上传教材，依课程标准设计」。',
@@ -148,6 +152,7 @@ function blueprintPrompt_(p, n) {
     '7. terms 列出本单元 6–10 个重要数学名词的华文、英文、马来文对照（课程目标 CO6 要求）。',
     '8. 每节 examples 2–3 题，附完整解答；数学必须正确，请自行验算。',
     '9. 数学式一律用一般文字与 Unicode 符号书写（如 x²、√3、≤、π、△ABC、∠A），不要使用 LaTeX 或 $ 符号。',
+    '10. references 列出参考资料（课本、课程标准、期刊、网络资料等，写出名称）；worksheet 设计一份学习单（6–10 题，由浅入深，供附录使用）。',
     '',
     '只输出 JSON，结构如下：',
     JSON.stringify({
@@ -160,10 +165,11 @@ function blueprintPrompt_(p, n) {
       terms: [{ zh: '抛物线', en: 'parabola', ms: 'parabola' }],
       resources: ['教具与数位资源'], aiIntegration: ['AI 融入方式'], materialNotes: '……',
       differentiation: '差异化教学（照顾不同程度学生）', homework: '课后作业',
+      references: ['参考资料名称'], worksheet: { title: '学习单标题', items: ['学习单题目'] },
       periods: [{
         no: 1, title: '本节标题', goals: ['本节目标'], situationMethod: '问题情境法名称',
         activities: [{
-          phase: '引起动机', minutes: 5, title: '活动名称', teacher: '教师做什么', students: '学生做什么',
+          phase: '准备活动', minutes: 5, title: '活动名称', teacher: '教师做什么', students: '学生做什么',
           resources: '教学资源', assessment: '评量方式',
         }],
         keyPoints: ['本节重点'], examples: [{ question: '例题', solution: '完整解答' }], boardPlan: '板书设计',
@@ -172,8 +178,37 @@ function blueprintPrompt_(p, n) {
   ].filter(s => s !== '').join('\n');
 }
 
+/** AI 用不同写法（或繁体字）时，统一成程式使用的名称。 */
+function normPhase_(s) {
+  s = String(s || '');
+  if (/准备|準備|引起|动机|動機|导入|導入|暖身/.test(s)) return '准备活动';
+  if (/综合|綜合|总结|總結|统整|統整|归纳|歸納/.test(s)) return '综合活动';
+  if (/发展|發展/.test(s)) return '发展活动';
+  return s;
+}
+
+function normType_(s) {
+  s = String(s || '');
+  if (/选择|選擇/.test(s)) return '选择';
+  if (/填充|填空/.test(s)) return '填充';
+  if (/证明|證明/.test(s)) return '证明';
+  if (/计算|計算|作答|解答/.test(s)) return '计算';
+  return s;
+}
+
+function normLevel_(s) {
+  s = String(s || '');
+  if (/基础|基礎/.test(s)) return '基础';
+  if (/进阶|進階/.test(s)) return '进阶';
+  if (/挑战|挑戰/.test(s)) return '挑战';
+  return s;
+}
+
 function checkBlueprint_(bp, n) {
   const out = [];
+  if (bp && Array.isArray(bp.periods)) {
+    bp.periods.forEach(pd => (Array.isArray(pd.activities) ? pd.activities : []).forEach(a => { a.phase = normPhase_(a.phase); }));
+  }
   if (!bp || !Array.isArray(bp.periods)) return ['缺少 periods'];
   if (bp.periods.length !== n) out.push('应有 ' + n + ' 节，实际有 ' + bp.periods.length + ' 节');
   bp.periods.forEach((pd, i) => {
@@ -215,103 +250,213 @@ function autoFixMinutes_(bp) {
   return changed;
 }
 
-// ───────────────────────── 2. 教学活动设计（Google 文件） ─────────────────────────
+// ───────────────────────── 2. 教学活动设计（Google 文件，依循人中学表格） ─────────────────────────
+
+const SOURCE_TYPES = ['自编教材', '教科书', '改编教科书', '其他'];
+const CN_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'];
+const PHASE_TITLES = { 准备活动: '壹、准备活动', 发展活动: '贰、发展活动', 综合活动: '参、综合活动' };
 
 function buildLessonPlan_(p) {
   const bp = p.blueprint;
-  const inp = bp.input || {};
   const folder = DriveApp.getFolderById(p.folderId);
+  const name = fileTitle_(bp, '教学活动设计');
+  let id;
+  try {
+    id = htmlToDoc_(lessonPlanHtml_(bp), name, p.folderId);
+    tidyImportedDoc_(id);
+  } catch (err) {
+    console.warn('HTML 转文件失败，改用简易排版：' + err);
+    id = lessonPlanPlain_(bp, name);
+  }
+  return fileResult_(DriveApp.getFileById(id), folder, 'document');
+}
+
+/** 依「教学活动设计表格」范本组成 HTML（7 栏格线，用 colspan 合并成范本的样子）。 */
+function lessonPlanHtml_(bp) {
+  const inp = bp.input || {};
   const n = bp.periods.length;
-  const doc = DocumentApp.create(fileTitle_(bp, '教学活动设计'));
-  const body = doc.getBody();
-  pageSetup_(body);
+  const e = s => htmlEsc_(T(s)).replace(/\n/g, '<br>');
+  const B = 'border:1px solid #000;padding:5pt 6pt;vertical-align:top;color:#000;font-size:11pt;';
+  const L = B + 'text-align:center;vertical-align:middle;white-space:nowrap;';   // 栏位名称
+  const H = B + 'text-align:center;font-weight:bold;white-space:nowrap;';        // 表头
+  const M = B + 'text-align:center;white-space:nowrap;';                          // 时间
+  const td = (html, span, style) => '<td' + (span > 1 ? ' colspan="' + span + '"' : '') + ' style="' + (style || B) + '">' + html + '</td>';
+  const rows = [];
 
-  heading_(body, '循中AI强化数学　教学活动设计', DocumentApp.ParagraphHeading.TITLE, true);
-  para_(body, '单元：' + T(bp.unitTitle || inp.topic) + '　｜　' + n + ' 节，共 ' + n * PERIOD_MIN + ' 分钟（每节 ' + PERIOD_MIN + ' 分钟）', true);
-
-  const info = [
-    ['单元名称', T(bp.unitTitle || inp.topic)],
-    ['适用年级／课程', T(bp.grade || inp.grade || '')],
-    ['教材来源', T(inp.source || '')],
-    ['设计者', T(inp.teacher || '')],
-    ['节数与时间', n + ' 节，共 ' + n * PERIOD_MIN + ' 分钟'],
-    ['设计理念', T(bp.summary)],
-    ['先备知识', lines_(bp.prerequisites)],
-    ['教学目标', numbered_(bp.objectives)],
-    ['内容标准', lines_(bp.contentStandards)],
-    ['学习标准', lines_((bp.learningStandards || []).map(s => s.code + '（' + (s.dimension || '') + '）' + (s.description || '')))],
-    ['表现标准', lines_((bp.performanceStandards || []).map(s => s.code + ' ' + (s.level || '') + '：' + (s.description || '')))],
-    ['核心素养', lines_(bp.coreLiteracies)],
-    ['三语数学名词', lines_((bp.terms || []).map(t => t.zh + '｜' + t.en + '｜' + t.ms))],
-    ['教学资源', lines_(bp.resources)],
-    ['AI 融入教学', lines_(bp.aiIntegration)],
-    ['教材运用说明', T(bp.materialNotes)],
-    ['差异化教学', T(bp.differentiation)],
-  ];
-  const t1 = body.appendTable(info);
-  styleTable_(t1, [110, 370], false);
-  for (let r = 0; r < t1.getNumRows(); r++) shade_(t1.getCell(r, 0), '#EFEFEF', true);
+  rows.push('<tr>' + td('教学领域', 1, L) + td('数学科') + td('教学单元', 1, L) + td(e(bp.unitTitle || inp.topic), 4) + '</tr>');
+  rows.push('<tr>' + td('授课班级', 1, L) + td(e(inp.className || ''), 6) + '</tr>');
+  rows.push('<tr>' + td('教学教师', 1, L) + td(e(inp.teacher || '')) + td('实施节数', 1, L) +
+    td('共 <u>&nbsp;' + n + '&nbsp;</u> 节，（每节 ' + PERIOD_MIN + ' 分钟）', 4) + '</tr>');
+  rows.push('<tr>' + td('教材来源', 1, L) + td(sourceLine_(inp), 6) + '</tr>');
+  rows.push('<tr>' + td('教学目标', 1, L) + td((bp.objectives || []).map((o, i) => (i + 1) + '. ' + e(o)).join('<br>'), 6) + '</tr>');
+  rows.push('<tr>' + td('教学活动', 4, H) + td('时间', 1, H) + td('教学资源', 1, H) + td('评量方式', 1, H) + '</tr>');
 
   bp.periods.forEach(pd => {
-    heading_(body, '第 ' + pd.no + ' 节　' + T(pd.title) + '（' + PERIOD_MIN + ' 分钟）', DocumentApp.ParagraphHeading.HEADING1);
-    if (pd.goals && pd.goals.length) para_(body, '本节目标：' + pd.goals.map(T).join('；'));
-    if (pd.situationMethod) para_(body, '问题情境法：' + T(pd.situationMethod));
-    const rows = [['教学活动', '时间', '教学资源', '评量方式']];
-    const phaseRows = [];
-    PHASES.forEach((ph, k) => {
+    if (n > 1) {
+      rows.push('<tr>' + td('<b>第' + (CN_NUM[pd.no - 1] || pd.no) + '节：' + e(pd.title) + '</b>', 4) +
+        td('<b>' + PERIOD_MIN + '分钟</b>', 1, M) + td('') + td('') + '</tr>');
+    }
+    PHASES.forEach(ph => {
       const acts = pd.activities.filter(a => a.phase === ph);
       if (!acts.length) return;
-      phaseRows.push(rows.length);
-      rows.push(['一二三'[k] + '、' + ph, acts.reduce((s, a) => s + a.minutes, 0) + ' 分钟', '', '']);
-      acts.forEach(a => rows.push([
-        '【' + T(a.title) + '】\n教师：' + T(a.teacher) + '\n学生：' + T(a.students),
+      rows.push('<tr>' + td('<b>' + PHASE_TITLES[ph] + '</b>', 4) + td('') + td('') + td('') + '</tr>');
+      acts.forEach((a, k) => {
+        const head = ph === '发展活动' ? '活动' + (CN_NUM[k] || k + 1) + '：' + e(a.title) : e(a.title);
+        const body = '<b>' + head + '</b>' +
+          (a.teacher ? '<br>教师：' + e(a.teacher) : '') + (a.students ? '<br>学生：' + e(a.students) : '');
+        rows.push('<tr>' + td(body, 4) + td(a.minutes + '分钟', 1, M) +
+          td(e(a.resources)) + td(e(a.assessment)) + '</tr>');
+      });
+    });
+  });
+
+  rows.push('<tr>' + td('参考资料（含论文、期刊、书刊剪报、专书、网络资料、他人教学教案等）', 7, H) + '</tr>');
+  rows.push('<tr>' + td(referencesHtml_(bp, e), 7) + '</tr>');
+  rows.push('<tr>' + td('附录（学习单或其他相关资料）', 7, H) + '</tr>');
+  rows.push('<tr>' + td(appendixHtml_(bp, e), 7) + '</tr>');
+
+  const cols = [12, 27, 12, 10, 10, 14, 15].map(w => '<col style="width:' + w + '%">').join('');
+  return '<html><head><meta charset="utf-8"></head><body style="color:#000;font-size:11pt;">' +
+    '<p style="text-align:center;font-size:18pt;font-weight:bold;color:#000;">教学活动设计</p>' +
+    '<table style="border-collapse:collapse;width:100%;border:1px solid #000;"><colgroup>' + cols + '</colgroup>' +
+    rows.join('') + '</table></body></html>';
+}
+
+/** 教材来源：依范本显示四个勾选项，老师选的那一项打勾并填入版本。 */
+function sourceLine_(inp) {
+  const type = SOURCE_TYPES.indexOf(inp.sourceType) >= 0 ? inp.sourceType : '';
+  const detail = htmlEsc_(T(inp.sourceDetail || ''));
+  const blank = s => (s ? '<u>&nbsp;' + s + '&nbsp;</u>' : '________');
+  const box = t => (t === type ? '☑' : '☐');
+  return [
+    box('自编教材') + '自编教材',
+    box('教科书') + '教科书' + blank(type === '教科书' ? detail : '') + '版',
+    box('改编教科书') + '改编教科书' + blank(type === '改编教科书' ? detail : '') + '版',
+    box('其他') + '其他' + blank(type === '其他' ? detail : ''),
+  ].map(x => '<span style="white-space:nowrap;">' + x + '</span>').join('　');
+}
+
+function referencesHtml_(bp, e) {
+  const inp = bp.input || {};
+  const list = [];
+  (bp.references || []).forEach(r => list.push(e(r)));
+  if (inp.sourceDetail) list.push(e(inp.sourceDetail));
+  (inp.fileNames || []).forEach(f => list.push('教师提供资料：' + e(f)));
+  (inp.links || []).forEach(u => list.push(htmlEsc_(u)));
+  list.push('马来西亚华文独立中学数学课程标准（董教总全国华文独中工委会）');
+  const uniq = list.filter((s, i) => list.indexOf(s) === i);
+  return uniq.map((s, i) => (i + 1) + '. ' + s).join('<br>');
+}
+
+function appendixHtml_(bp, e) {
+  const out = [];
+  const sec = t => out.push('<p style="font-weight:bold;color:#000;margin:8pt 0 2pt;">' + t + '</p>');
+  const p = h => out.push('<p style="color:#000;margin:0 0 2pt;">' + h + '</p>');
+
+  sec('附录一　学习单');
+  const ws = bp.worksheet || {};
+  if (ws.title) p('<b>' + e(ws.title) + '</b>');
+  p('班级：________　姓名：____________　座号：____');
+  (ws.items || []).forEach((q, i) => p((i + 1) + '. ' + e(q) + '<br><br>'));
+  if (!(ws.items || []).length) bp.periods.forEach(pd => (pd.examples || []).forEach(x => p('• ' + e(x.question) + '<br><br>')));
+
+  sec('附录二　例题与解答');
+  bp.periods.forEach(pd => (pd.examples || []).forEach((x, i) => {
+    p('<b>第' + (CN_NUM[pd.no - 1] || pd.no) + '节 例题' + (i + 1) + '：</b>' + e(x.question));
+    p('解：' + e(x.solution));
+  }));
+
+  sec('附录三　课程标准对应');
+  if ((bp.contentStandards || []).length) p('<b>内容标准：</b>' + bp.contentStandards.map(e).join('；'));
+  if ((bp.learningStandards || []).length) p('<b>学习标准：</b>' + bp.learningStandards.map(s => e(s.code + '（' + (s.dimension || '') + '）' + (s.description || ''))).join('；'));
+  if ((bp.performanceStandards || []).length) p('<b>表现标准：</b>' + bp.performanceStandards.map(s => e(s.code + ' ' + (s.level || '') + '：' + (s.description || ''))).join('；'));
+  if ((bp.coreLiteracies || []).length) p('<b>核心素养：</b>' + bp.coreLiteracies.map(e).join('；'));
+
+  if ((bp.terms || []).length) {
+    sec('附录四　数学名词（华文／英文／马来文）');
+    p(bp.terms.map(t => e(t.zh) + '｜' + htmlEsc_(t.en) + '｜' + htmlEsc_(t.ms)).join('<br>'));
+  }
+
+  sec('附录五　AI 融入教学与差异化教学');
+  (bp.aiIntegration || []).forEach(s => p('• ' + e(s)));
+  if (bp.differentiation) p('差异化：' + e(bp.differentiation));
+  if (bp.homework) p('课后作业：' + e(bp.homework));
+
+  const boards = bp.periods.filter(pd => pd.boardPlan);
+  if (boards.length) {
+    sec('附录六　板书设计');
+    boards.forEach(pd => p('第' + (CN_NUM[pd.no - 1] || pd.no) + '节：' + e(pd.boardPlan)));
+  }
+  return out.join('');
+}
+
+/** 用 Drive API 把 HTML 汇入成 Google 文件（保留合并储存格），回传档案 ID。 */
+function htmlToDoc_(html, name, folderId) {
+  const b = 'tjmath' + Date.now();
+  const meta = { name: name, mimeType: 'application/vnd.google-apps.document', parents: [folderId] };
+  const body = '--' + b + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(meta) +
+    '\r\n--' + b + '\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n' + html + '\r\n--' + b + '--';
+  const res = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id', {
+    method: 'post', contentType: 'multipart/related; boundary=' + b,
+    payload: Utilities.newBlob(body).getBytes(),
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true,
+  });
+  if (res.getResponseCode() !== 200) throw new Error('Drive 汇入失败 ' + res.getResponseCode() + '：' + res.getContentText().slice(0, 200));
+  return JSON.parse(res.getContentText()).id;
+}
+
+/** 汇入后调整：A4 边界、文字全黑。 */
+function tidyImportedDoc_(id) {
+  try {
+    const doc = DocumentApp.openById(id);
+    const body = doc.getBody();
+    body.setPageWidth(595.3).setPageHeight(841.9);
+    body.setMarginTop(42).setMarginBottom(42).setMarginLeft(42).setMarginRight(42);
+    body.editAsText().setForegroundColor('#000000');
+    doc.saveAndClose();
+  } catch (e) { console.warn('调整版面失败：' + e); }
+}
+
+/** 备用：Drive 汇入失败时，用一般表格排出相同栏位（没有合并储存格）。 */
+function lessonPlanPlain_(bp, name) {
+  const inp = bp.input || {};
+  const n = bp.periods.length;
+  const doc = DocumentApp.create(name);
+  const body = doc.getBody();
+  pageSetup_(body);
+  heading_(body, '教学活动设计', DocumentApp.ParagraphHeading.TITLE, true);
+  const src = SOURCE_TYPES.map(t => (t === inp.sourceType ? '☑' : '☐') + t + (t === inp.sourceType && inp.sourceDetail ? '（' + inp.sourceDetail + '）' : '')).join('　');
+  const t1 = table_(body, [
+    ['教学领域', '数学科'], ['教学单元', T(bp.unitTitle || inp.topic)], ['授课班级', T(inp.className || '')],
+    ['教学教师', T(inp.teacher || '')], ['实施节数', '共 ' + n + ' 节，（每节 ' + PERIOD_MIN + ' 分钟）'],
+    ['教材来源', src], ['教学目标', numbered_(bp.objectives)],
+  ]);
+  styleTable_(t1, [90, 390], false);
+  const rows = [['教学活动', '时间', '教学资源', '评量方式']];
+  bp.periods.forEach(pd => {
+    if (n > 1) rows.push(['第' + (CN_NUM[pd.no - 1] || pd.no) + '节：' + T(pd.title), PERIOD_MIN + ' 分钟', '', '']);
+    PHASES.forEach(ph => {
+      const acts = pd.activities.filter(a => a.phase === ph);
+      if (!acts.length) return;
+      rows.push([PHASE_TITLES[ph], '', '', '']);
+      acts.forEach((a, k) => rows.push([
+        (ph === '发展活动' ? '活动' + (CN_NUM[k] || k + 1) + '：' : '') + T(a.title) + '\n教师：' + T(a.teacher) + '\n学生：' + T(a.students),
         a.minutes + ' 分钟', T(a.resources), T(a.assessment),
       ]));
     });
-    const other = pd.activities.filter(a => PHASES.indexOf(a.phase) < 0);
-    other.forEach(a => rows.push(['【' + T(a.title) + '】\n教师：' + T(a.teacher) + '\n学生：' + T(a.students), a.minutes + ' 分钟', T(a.resources), T(a.assessment)]));
-    rows.push(['合计', pd.activities.reduce((s, a) => s + a.minutes, 0) + ' 分钟', '', '']);
-    const t = body.appendTable(rows);
-    styleTable_(t, [250, 55, 90, 85], true);
-    phaseRows.forEach(r => { for (let c = 0; c < 4; c++) shade_(t.getCell(r, c), '#F6F6F6', true); });
-    for (let c = 0; c < 4; c++) shade_(t.getCell(rows.length - 1, c), '#EFEFEF', true);
-
-    if (pd.keyPoints && pd.keyPoints.length) {
-      heading_(body, '本节重点', DocumentApp.ParagraphHeading.HEADING3);
-      pd.keyPoints.forEach(k => body.appendListItem(T(k)).setGlyphType(DocumentApp.GlyphType.BULLET));
-    }
-    if (pd.examples && pd.examples.length) {
-      heading_(body, '例题', DocumentApp.ParagraphHeading.HEADING3);
-      pd.examples.forEach((ex, i) => {
-        para_(body, '例题 ' + (i + 1) + '：' + T(ex.question), true);
-        para_(body, '解：' + T(ex.solution));
-      });
-    }
-    if (pd.boardPlan) {
-      heading_(body, '板书设计', DocumentApp.ParagraphHeading.HEADING3);
-      para_(body, T(pd.boardPlan));
-    }
   });
-
-  heading_(body, '课后作业', DocumentApp.ParagraphHeading.HEADING1);
-  para_(body, T(bp.homework || ''));
-
-  heading_(body, '表现标准检核表', DocumentApp.ParagraphHeading.HEADING1);
-  para_(body, '依《高中数学课程标准》附录 2 表现标准模板，圈选学生达到的层次。');
-  const check = [['构面', '项目', '层次（圈选）']];
-  [['认知 (C)', 'Ca 数学元素', 6], ['', 'Cb 数学知识', 6], ['', 'Cc 数学程序', 6],
-   ['技能 (P)', 'Pa 数学化', 5], ['', 'Pb 分析', 5], ['', 'Pc 解决问题', 5], ['', 'Pd 沟通', 5], ['', 'Pe 使用工具', 5],
-   ['情意 (A)', 'Aa 学习信心', 5], ['', 'Ab 动机', 5], ['', 'Ac 数学观', 5]]
-    .forEach(r => check.push([r[0], r[1], Array.from({ length: r[2] }, (_, i) => String(i + 1)).join('　　')]));
-  const t2 = body.appendTable(check);
-  styleTable_(t2, [80, 120, 280], true);
-
-  heading_(body, '教学反思', DocumentApp.ParagraphHeading.HEADING1);
-  ['学生学习表现：', '目标达成情形：', '下次改进：'].forEach(s => para_(body, s + '\n\n'));
-
+  styleTable_(table_(body, rows), [290, 50, 70, 70], true);
+  heading_(body, '参考资料', DocumentApp.ParagraphHeading.HEADING2);
+  para_(body, (bp.references || []).map(T).join('\n'));
+  heading_(body, '附录（学习单或其他相关资料）', DocumentApp.ParagraphHeading.HEADING2);
+  ((bp.worksheet || {}).items || []).forEach((q, i) => para_(body, (i + 1) + '. ' + T(q) + '\n'));
   dropLeadingBlank_(body);
   doc.saveAndClose();
-  return fileResult_(DriveApp.getFileById(doc.getId()), folder, 'document');
+  return doc.getId();
+}
+
+function htmlEsc_(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 // ───────────────────────── 3. 教学简报（Google 简报） ─────────────────────────
@@ -321,7 +466,7 @@ function slidesContent_(p) {
   const nos = (p.periodNos && p.periodNos.length) ? p.periodNos : bp.periods.map(x => x.no);
   const sel = bp.periods.filter(x => nos.indexOf(x.no) >= 0);
   const prompt = [
-    langRule_((bp.input || {}).lang),
+    langRule_(),
     '根据以下教学蓝图，为第 ' + nos.join('、') + ' 节制作上课用的投影片内容与讲稿。每节 ' + PERIOD_MIN + ' 分钟。',
     '要求：',
     '1. 每节 7–10 张，依活动顺序：节标题与目标 → 引起动机 → 概念讲解 → 例题（题目一张、解答一张）→ 学生活动／随堂练习 → 小结。',
@@ -339,7 +484,7 @@ function slidesContent_(p) {
 function buildSlides_(p) {
   const bp = p.blueprint;
   const folder = DriveApp.getFolderById(p.folderId);
-  const font = ((bp.input || {}).lang === 'zh-Hant') ? 'Noto Sans TC' : 'Noto Sans SC';
+  const font = 'Noto Sans SC';
   const pres = SlidesApp.create(fileTitle_(bp, '教学简报'));
   const W = pres.getPageWidth(), H = pres.getPageHeight();
   const first = pres.getSlides()[0];
@@ -409,7 +554,7 @@ function quizContent_(p) {
   const levels = (cfg.levels && cfg.levels.length) ? cfg.levels : ['基础', '进阶', '挑战'];
   const count = clampInt_(cfg.count || 15, 3, 40);
   const prompt = [
-    langRule_(cfg.lang || inp.lang),
+    langRule_(),
     '请为「' + (cfg.topic || bp.unitTitle || inp.topic) + '」出一份评量卷，共 ' + count + ' 题。',
     '题型只用：' + types.join('、') + '。难度层次：' + levels.join('、') + '（依序由浅入深，各层次题数大致平均）。',
     cfg.note ? '老师的出题要求：' + cfg.note : '',
@@ -430,6 +575,11 @@ function quizContent_(p) {
   ].filter(Boolean).join('\n');
   const data = gemini_([{ text: prompt }]).data;
   data.questions = (data.questions || []).filter(q => q && q.question);
+  data.questions.forEach(q => {
+    q.type = normType_(q.type);
+    q.level = normLevel_(q.level);
+    if (q.type !== '选择') q.options = [];
+  });
   return data;
 }
 
@@ -506,7 +656,7 @@ function groupQuestions_(qs) {
 function webContent_(p) {
   const bp = p.blueprint;
   const prompt = [
-    langRule_((bp.input || {}).lang),
+    langRule_(),
     '根据以下教学蓝图，写一个给学生课后自学用的教学网页内容。',
     '要求：',
     '1. 每节一个 section：重点整理（keyPoints，3–6 点，可含简短说明）、例题（2 题，附详解）、互动练习（3 题四选一，附答案编号 0–3 与解析）。',
@@ -546,10 +696,8 @@ const SYSTEM_PROMPT = [
   '- 只输出合法的 JSON，不要加任何说明文字或 Markdown 符号。',
 ].join('\n');
 
-function langRule_(lang) {
-  return lang === 'zh-Hant'
-    ? '【语言】全部内容使用繁体中文书写，但保留马来西亚独中的数学用语（如巴仙、毕氏定理、范恩图，改用繁体字）。'
-    : '【语言】全部内容使用简体中文书写（马来西亚华文独中用语）。';
+function langRule_() {
+  return '【语言】全部内容使用简体中文书写（马来西亚华文独中用语）。';
 }
 
 function gemini_(parts) {
@@ -562,6 +710,7 @@ function gemini_(parts) {
     generationConfig: { responseMimeType: 'application/json', temperature: 0.6, maxOutputTokens: 32768 },
   });
   let lastErr = '';
+  let quota = false;
   for (let i = 0; i < models.length; i++) {
     const model = models[i];
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -586,12 +735,13 @@ function gemini_(parts) {
       if (code === 400 && /API key/i.test(text)) throw new Error('Gemini 金钥无效，请检查指令码属性 GEMINI_API_KEY');
       if (code === 403) throw new Error('Gemini 拒绝存取（403），可能是金钥被停用或帐号不允许使用 AI Studio');
       lastErr = 'Gemini 错误 ' + code + '：' + text.slice(0, 300);
+      if (code === 429) quota = true;
       if (code === 404 || code === 429) break;          // 换下一个模型（不同模型额度分开计算）
       if (code >= 500 && attempt === 0) { Utilities.sleep(3000); continue; }
       break;
     }
   }
-  if (/ 429：/.test(lastErr)) throw new Error('Gemini 免费额度暂时用完（每分钟或每日上限），请稍后再试。');
+  if (quota) throw new Error('Gemini 免费额度暂时用完（每分钟或每日上限），请稍后再试。');
   throw new Error(lastErr || 'Gemini 呼叫失败');
 }
 
@@ -694,6 +844,10 @@ function para_(body, text, center) {
   p.editAsText().setForegroundColor('#000000');
   if (center === true) p.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
   return p;
+}
+
+function table_(body, rows) {
+  return body.appendTable(rows.map(r => r.map(c => (c == null ? '' : String(c)))));
 }
 
 function styleTable_(t, widths, headerRow) {

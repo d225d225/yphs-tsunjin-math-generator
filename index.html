@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-Hans">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -15,10 +15,6 @@
     <div>
       <h1>循中AI强化数学教材产生器</h1>
       <p class="sub">循人中学 × AI 数学教学合作｜一节课 35 分钟</p>
-    </div>
-    <div class="lang" role="group" aria-label="文字">
-      <button type="button" data-lang="zh-Hans" class="seg on">简体</button>
-      <button type="button" data-lang="zh-Hant" class="seg">繁體</button>
     </div>
   </div>
   <nav class="wrap tabs" role="tablist">
@@ -71,13 +67,23 @@
       <label class="field"><span class="no">3</span> 本单元节数 <em>必填</em>
         <span class="row tight"><input id="periods" type="number" min="1" max="12" value="2" required> 节　<strong id="minutes">共 70 分钟</strong></span>
       </label>
-      <label class="field"><span class="no">4</span> 教材来源
-        <select id="source"></select>
-        <input id="sourceOther" placeholder="请填写教材来源" hidden>
+      <label class="field">授课班级
+        <input id="className" maxlength="40" placeholder="例如：初二忠">
       </label>
     </div>
 
-    <div class="field"><span class="no">5</span> 教师上传档案 <span class="hint">PDF、Word、PPT、图片、文字档，可多档，合计 15MB 以内</span>
+    <div class="field"><span class="no">4</span> 教材来源
+      <div class="checks" id="sourceType">
+        <label><input type="radio" name="sourceType" value="自编教材">自编教材</label>
+        <label><input type="radio" name="sourceType" value="教科书" checked>教科书</label>
+        <label><input type="radio" name="sourceType" value="改编教科书">改编教科书</label>
+        <label><input type="radio" name="sourceType" value="其他">其他</label>
+      </div>
+      <input id="sourceDetail" maxlength="80" list="sourceList" placeholder="版本或名称，例如：董总统一课本（初二下）">
+      <datalist id="sourceList"></datalist>
+    </div>
+
+    <div class="field"><span class="no">5</span> 教师上传档案 <span class="hint">PDF、Word、PPT、图片、文字档，可多档，合计 10MB 以内</span>
       <label id="drop" class="drop">
         <input id="files" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.pptx,.txt,.md,.csv">
         <span>点这里选择档案，或把档案拖进来</span>
@@ -197,7 +203,7 @@
   <h3>一、这个工具能做什么</h3>
   <p>老师输入六项资料（教学主题、教学目标、节数、教材来源、上传档案、相关连结），AI 会先规划「教学蓝图」，再依同一份蓝图产生四项教材：</p>
   <ol>
-    <li><strong>教学活动设计表</strong>：Google 文件，对应独中课程标准的内容标准、学习标准（C／P／A）、表现标准与核心素养，每节时间刚好 35 分钟。</li>
+    <li><strong>教学活动设计表</strong>：Google 文件，采用循人中学的「教学活动设计」表格（壹、准备活动／贰、发展活动／参、综合活动），每节时间刚好 35 分钟；附录有学习单、例题解答与课程标准对应。</li>
     <li><strong>教学简报</strong>：Google 简报，大字适合投影，备忘稿是可以照着讲的讲稿，也可以下载成 PowerPoint。</li>
     <li><strong>教学网页</strong>：给学生课后自学，有重点整理、例题详解、互动练习，可以直接把连结发给学生。</li>
     <li><strong>评量卷</strong>：统考题型（选择题四选一、作答题附配分），分基础／进阶／挑战三层，另附答案卷与评分标准。</li>
@@ -226,9 +232,9 @@
   <table class="tbl">
     <thead><tr><th>阶段</th><th>建议时间</th><th>重点</th></tr></thead>
     <tbody>
-      <tr><td>引起动机</td><td>3–6 分钟</td><td>用课程标准建议的问题情境：故事、猜想与验证、生活连结、游戏、设置悬念等</td></tr>
-      <tr><td>发展活动</td><td>20–26 分钟</td><td>概念建构、例题、分组讨论、GeoGebra／Desmos 探索</td></tr>
-      <tr><td>综合活动</td><td>5–8 分钟</td><td>随堂练习、Kahoot! 或 Google Form 检核、归纳重点</td></tr>
+      <tr><td>壹、准备活动</td><td>3–6 分钟</td><td>用课程标准建议的问题情境：故事、猜想与验证、生活连结、游戏、设置悬念等</td></tr>
+      <tr><td>贰、发展活动</td><td>20–26 分钟</td><td>活动一、活动二、活动三：概念建构、例题、分组讨论、GeoGebra／Desmos 探索</td></tr>
+      <tr><td>参、综合活动</td><td>5–8 分钟</td><td>随堂练习、Kahoot! 或 Google Form 检核、归纳重点</td></tr>
     </tbody>
   </table>
   <p>产生器会自动检查：每一节的活动时间加总必须刚好 35 分钟，不符合时会请 AI 重新调整。</p>
@@ -278,8 +284,7 @@
     <li>按「产生教材」，填写六项资料，按「开始产生」。</li>
     <li>每一项产出都有自己的进度；某一项失败时，可以只按那一项的「重试」。</li>
     <li>产出的档案都放在同一个云端资料夹，可以用「开启资料夹」一次看到全部。</li>
-    <li>上方可以切换「简体／繁體」，会同时改变网页文字与 AI 产出的文字。</li>
-  </ol>
+      </ol>
   <p>本工具使用 Google Gemini 产生内容。请勿上传学生个人资料。</p>
 </section>
 
