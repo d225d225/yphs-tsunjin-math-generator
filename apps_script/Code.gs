@@ -5,7 +5,7 @@
  * 指令码属性（专案设定 → 指令码属性）：
  *   GEMINI_API_KEY    Google AI Studio 申请的金钥（必填）
  *   OUTPUT_FOLDER_ID  产出档案存放的云端资料夹 ID（必填）
- *   ACCESS_PASSWORD   通关密码（必填）
+ *   ACCESS_PASSWORD   选填，通关密码；没有设定时，网站不需要输入密码
  *   GEMINI_MODEL      选填，可用逗号列出多个模型，依序尝试；预设 gemini-2.5-flash,gemini-flash-latest,gemini-2.5-flash-lite
  *
  * 第一次贴上程式后，请在编辑器上方选择 testSetup 按「执行」，完成授权并检查设定。
@@ -21,8 +21,8 @@ const PHASES = ['准备活动', '发展活动', '综合活动'];
 function doPost(e) {
   try {
     const p = JSON.parse(e.postData.contents);
-    const pw = prop_('ACCESS_PASSWORD', true);
-    if (String(p.password || '') !== pw) return json_({ ok: false, error: '通关密码不正确' });
+    const pw = prop_('ACCESS_PASSWORD');
+    if (pw && String(p.password || '') !== pw) return json_({ ok: false, error: '通关密码不正确' });
     const fn = ACTIONS[p.action];
     if (!fn) return json_({ ok: false, error: '未知的动作：' + p.action });
     return json_({ ok: true, result: fn(p.payload || {}) });
@@ -49,7 +49,7 @@ function doGet(e) {
 }
 
 const ACTIONS = {
-  ping: () => ({ app: APP_NAME, periodMinutes: PERIOD_MIN }),
+  ping: () => ({ app: APP_NAME, periodMinutes: PERIOD_MIN, needPassword: !!prop_('ACCESS_PASSWORD') }),
   blueprint: blueprint_,
   buildLessonPlan: buildLessonPlan_,
   slidesContent: slidesContent_,
@@ -64,7 +64,7 @@ const ACTIONS = {
 function testSetup() {
   const key = prop_('GEMINI_API_KEY', true);
   const folder = DriveApp.getFolderById(prop_('OUTPUT_FOLDER_ID', true));
-  prop_('ACCESS_PASSWORD', true);
+  console.log(prop_('ACCESS_PASSWORD') ? '✔ 已设定通关密码' : '✔ 未设定通关密码，网站不需要输入密码');
   console.log('✔ 资料夹：' + folder.getName());
   const doc = DocumentApp.create('授权测试（可删除）');
   const slides = SlidesApp.create('授权测试（可删除）');

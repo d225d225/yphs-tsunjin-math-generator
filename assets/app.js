@@ -394,6 +394,12 @@
 
   // ───────── 启动 ─────────
   $('#demoBanner').hidden = !MOCK;
-  if (MOCK) state.password = 'demo';
-  showLogin(!MOCK && !state.password);
+  if (MOCK || state.password) {
+    if (MOCK) state.password = 'demo';
+    showLogin(false);
+  } else {
+    // 后端没有设定通关密码时直接进入；有设定时才显示登入画面
+    showLogin(false);
+    api('ping', {}).catch(() => { /* 密码错误时 api() 会自动显示登入画面 */ });
+  }
 })();

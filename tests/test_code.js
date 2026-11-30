@@ -66,4 +66,17 @@ ok(html.includes('☑教科书<u>&nbsp;董总统一课本&nbsp;</u>版</span>'),
 ok(!/<script/i.test(html) && html.includes('&lt;b&gt;'), 'escaped');
 fs.writeFileSync(path.join(__dirname, 'out_lesson_plan.html'), html);
 
+// 通关密码：没设定时不检查，有设定时要相符
+const props = {};
+const ctx2 = { console, PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null }) },
+  ContentService: { MimeType: { JSON: 'json' }, createTextOutput: x => ({ setMimeType: () => JSON.parse(x) }) } };
+vm.createContext(ctx2);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../apps_script/Code.gs'), 'utf8'), ctx2);
+const post = body => vm.runInContext('doPost', ctx2)({ postData: { contents: JSON.stringify(body) } });
+ok(post({ action: 'ping' }).ok === true, 'no password set → ok');
+ok(post({ action: 'ping' }).result.needPassword === false, 'needPassword false');
+props.ACCESS_PASSWORD = 'abc';
+ok(post({ action: 'ping', password: 'x' }).ok === false, 'wrong password rejected');
+ok(post({ action: 'ping', password: 'abc' }).ok === true, 'right password ok');
+
 console.log('全部通过：' + pass + ' 项');

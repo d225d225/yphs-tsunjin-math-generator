@@ -59,7 +59,7 @@ GitHub Pages（index.html + assets/）  ──POST──>  Google Apps Script（
    |---|---|
    | `GEMINI_API_KEY` | 步驟 1 的金鑰 |
    | `OUTPUT_FOLDER_ID` | 步驟 2 的資料夾 ID |
-   | `ACCESS_PASSWORD` | 自訂的通關密碼 |
+   | `ACCESS_PASSWORD`（選填） | 通關密碼；不設定就不用輸入密碼，但任何拿到網址的人都能使用 |
    | `GEMINI_MODEL`（選填） | 例如 `gemini-2.5-flash`，可用逗號列多個 |
 
 4. 回到編輯器，上方函式選 `testSetup` →「執行」→ 授權。執行記錄全部是 ✔ 就完成了。
